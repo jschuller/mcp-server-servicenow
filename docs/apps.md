@@ -80,6 +80,8 @@ Three things follow from that shape:
 
 With `--apps off` (the default): nothing. The tool list, the resource list and [`contract.json`](contract.json) are the same as before.
 
+What a client receives with `--apps on` is recorded in [`contract.apps.json`](contract.apps.json): the same file with the review tool and its view added. `scripts/contract.py` writes both, and a test fails when either drifts from the code.
+
 With `--apps on`:
 
 | Where | Change |

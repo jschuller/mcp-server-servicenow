@@ -127,7 +127,8 @@
   which a client that supports MCP Apps (extension `io.modelcontextprotocol/ui`) shows in the
   conversation as a table with type filters, a search box and Refresh. Any other client gets
   the same result as text. With `off` the tool list, the resource list and the contract are
-  unchanged. Any other value stops startup with a configuration error that does not repeat
+  unchanged; what a client receives with `on` is recorded in `docs/contract.apps.json`, which
+  `scripts/contract.py` writes and `tests/test_contract.py` checks beside `docs/contract.json`. Any other value stops startup with a configuration error that does not repeat
   the value. The tool asks for no payload and no property value, issues GET requests only,
   and goes through the audit log and the policy checks like every other tool (docs/apps.md).
   `--check` lists `--apps on` among the flags when it is on.
