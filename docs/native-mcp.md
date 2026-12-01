@@ -8,15 +8,16 @@ This project is the other half: the developer loop. It reads and writes any tabl
 |---|---|---|
 | **Tool sources** | Now Assist skills, Knowledge Graph, subflows/actions, scripted REST (GET/POST/PUT), playbooks, MCP Apps; pre-built ITSM / ITOM / CMDB / SPM tools | Table API CRUD, Stats API aggregates, `sys_dictionary` schema, update sets, CMDB via the Table API |
 | **Table API** | Not a tool source in the Console ("cannot be converted to MCP tools regardless of configuration", KB2952534) | Any table, any field |
-| **Minimum release** | Zurich P9 / Australia P2 for custom tools | Tokyo+ |
-| **Entitlement** | Now Assist / AI-native SKU; metered in assists | MIT, $0, your own compute |
+| **Minimum release** | Zurich P9 / Australia P2 for custom tools; Zurich P11 / Australia P4 (Model Context Protocol Server `sn_mcp_server` 1.6) for MCP Apps | Tokyo+ |
+| **Entitlement** | The Console comes with activating a Now Assist application; ServiceNow says it needs no licence of its own, while each business-unit server needs the matching entitlement (tiers: Foundation, Advanced, Prime); usage metered in assists | MIT, $0, your own compute |
 | **Developer instances (PDIs)** | Not available as of July 2026 | Works |
 | **Auth** | OAuth 2.0 auth-code via Machine Identity Console | Basic, OAuth (client credentials or password grant), API key; over HTTP an OAuth 2.1 + PKCE proxy (DCR + CIMD) |
 | **Governance** | AI Control Tower / AI Gateway | Self-managed: `--read-only`, query validation, JSON audit log, tool annotations; table scope from ServiceNow ACLs |
 | **Transport** | Streamable HTTP | stdio + Streamable HTTP |
+| **Interactive UI (MCP Apps)** | An admin attaches an HTML file to a Console tool (Apps tab, `sn_mcp_server.tools_admin`) | A read-only table view for `list_records` ([MCP Apps](mcp-apps.md)) |
 | **Resources / skills / prompts** | Roadmap | 5 resources; 4 Agent Skills as `skill://` resources (SEP-2640); prompts planned |
 
-The Console rows were checked against ServiceNow's documentation, KB2952534 and the AI Academy material on 2026-08-22. The pre-built servers' announcement does not state their entitlement, minimum release or PDI availability, so those cells describe the Console; check your instance before relying on them.
+The Console rows were checked against ServiceNow's documentation, KB2952534 and the AI Academy material on 2026-08-22; the MCP Apps, minimum-release and entitlement cells against ServiceNow's "Create an MCP app" topic, the MCP Server Console overview and release notes, and the community article "Getting started with MCP Apps in MCP Server Console" on 2026-12-01. The pre-built servers' announcement does not state their entitlement, minimum release or PDI availability, so those cells describe the Console; check your instance before relying on them.
 
 ## Run both
 
