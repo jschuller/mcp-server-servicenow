@@ -228,6 +228,7 @@ package uninstallable):
    the server negotiates (a capability, an extension, a protocol version:
    the `negotiation` block). Run
    `scripts/contract.py --write` and read the `docs/contract.json` diff
+   (and `docs/contract.apps.json`, the same reading with `--apps on`)
    before merging; say what changed in the CHANGELOG.
 
 ## Security posture

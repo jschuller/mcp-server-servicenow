@@ -87,6 +87,46 @@ def test_contract_lists_every_tool_and_names_no_instance() -> None:
     assert "service-now.com" not in text
 
 
+def test_apps_contract_is_the_default_one_plus_what_the_switch_registers() -> None:
+    """docs/contract.apps.json differs from docs/contract.json by the review tool and
+    its view, and by nothing else a client lists. What the server negotiates is not
+    compared: under a FastMCP that advertises the UI extension only for a server
+    with views, that block differs on purpose."""
+    contract = _contract_module()
+    default = json.loads(contract.CONTRACT.read_text(encoding="utf-8"))
+    apps = json.loads(contract.APPS_CONTRACT.read_text(encoding="utf-8"))
+    view = "ui://servicenow/update-set-review.html"
+
+    added = [t for t in apps["tools"] if t not in default["tools"]]
+    assert [t["name"] for t in added] == ["review_update_set"]
+    assert added[0]["_meta"]["ui"] == {"resourceUri": view}
+    assert added[0]["annotations"]["readOnlyHint"] is True
+    assert [t for t in apps["tools"] if t not in added] == default["tools"]
+
+    assert [r["uri"] for r in apps["resources"] if r not in default["resources"]] == [
+        view
+    ]
+    for same in ("instructions", "resourceTemplates", "prompts"):
+        assert apps[same] == default[same]
+    assert "--apps on" in apps["generated_by"]
+
+
+async def test_reading_the_apps_contract_leaves_the_server_as_it_was(
+    no_network: None,
+) -> None:
+    """The views are registered on the shared server for the reading only: a later
+    test, or the default contract read after it, must not see them."""
+    from servicenow_mcp.server import mcp
+
+    contract = _contract_module()
+    await contract.read_contract(apps=True)
+    async with Client(mcp) as client:
+        tools = {t.name for t in await client.list_tools()}
+        resources = [str(r.uri) for r in await client.list_resources()]
+    assert "review_update_set" not in tools
+    assert not [uri for uri in resources if uri.startswith("ui://")]
+
+
 def test_contract_records_what_the_server_negotiates() -> None:
     """Both ways a client connects are in the snapshot, so a dependency bump that
     adds or drops a capability or an extension, or moves a default protocol
