@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ServiceNow records</title>
+<!--
+  MCP App (io.modelcontextprotocol/ui) for list_records.
+
+  Inline, it is a summary card that fits its own height: the table, the row
+  count, the query, any warning, a three-row preview and one "Open table"
+  button. The display-value note shows with the full table only. In the side panel or full screen (display mode "fullscreen") it is
+  the full table with a filter and sortable columns; below 600px wide the rows
+  reflow into stacked cards instead of scrolling sideways. A host that offers
+  no fullscreen mode gets the full table inline, at its natural height.
+
+  Self-contained on purpose: no external scripts, styles, fonts or requests,
+  so the host's default content security policy (no external origins) is all
+  it needs. It never calls a tool or sends a chat message: it only displays
+  the result the client already received.
+
+  Record fields hold text from end users and other systems, so every value is
+  written with textContent, never as HTML, and no value becomes a link.
+
+  The JSON-RPC over postMessage below is the subset of the MCP Apps protocol
+  (2026-01-26) this view needs: ui/initialize, ui/notifications/initialized,
+  tool-input, tool-result, tool-cancelled, host-context-changed,
+  size-changed, ui/request-display-mode and the host's teardown request.
+-->
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: var(--color-background-primary, Canvas);
+    --bg-alt: var(--color-background-secondary, color-mix(in srgb, CanvasText 4%, Canvas));
+    --fg: var(--color-text-primary, CanvasText);
+    --muted: var(--color-text-secondary, color-mix(in srgb, CanvasText 60%, Canvas));
+    --line: var(--color-border-primary, color-mix(in srgb, CanvasText 15%, Canvas));
+    --warn-bg: var(--color-background-warning, color-mix(in srgb, #d97706 14%, Canvas));
+    --warn-fg: var(--color-text-warning, CanvasText);
+    --danger-fg: var(--color-text-danger, #b91c1c);
+    --radius: var(--border-radius-md, 6px);
+    --font: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+    --mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    --text-sm: var(--font-text-sm-size, 13px);
+    --safe-top: 0px; --safe-right: 0px; --safe-bottom: 0px; --safe-left: 0px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; color: var(--fg); font: var(--text-sm)/1.45 var(--font); }
+  main {
+    padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right))
+             calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));
+  }
+  header { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin-bottom: 8px; }
+  h1 { font-size: 1.05em; margin: 0; font-family: var(--mono); font-weight: 600; overflow-wrap: anywhere; }
+  .meta { color: var(--muted); }
+  .query { color: var(--muted); font-family: var(--mono); overflow-wrap: anywhere; flex-basis: 100%; }
+  .note { padding: 6px 10px; border-radius: var(--radius); margin: 0 0 8px; overflow-wrap: anywhere; }
+  .note.warning { background: var(--warn-bg); color: var(--warn-fg); }
+  .note.info { background: var(--bg-alt); color: var(--muted); }
+  .note.error { background: var(--bg-alt); color: var(--danger-fg); }
+  .empty-state { color: var(--muted); margin: 4px 0; }
+  button, input[type=search] {
+    font: inherit; color: inherit; min-height: 44px; border-radius: var(--radius);
+    border: 1px solid var(--line); background: var(--bg);
+  }
+  button { padding: 0 16px; cursor: pointer; font-weight: 600; }
+  input[type=search] { width: 100%; padding: 0 10px; margin-bottom: 8px; }
+
+  /* Inline summary card */
+  .preview { list-style: none; margin: 0 0 10px; padding: 0; }
+  .preview li { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .preview li:last-child { border-bottom: 0; }
+  .preview .primary { font-family: var(--mono); font-weight: 600; margin-right: 8px; }
+  .preview .secondary { color: var(--muted); }
+  .preview .more { color: var(--muted); }
+  .actions { display: flex; justify-content: flex-end; }
+
+  /* Full table */
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+  thead th { background: var(--bg-alt); font-family: var(--mono); white-space: nowrap; padding: 0; }
+  thead th button {
+    all: unset; box-sizing: border-box; display: block; width: 100%; min-height: 44px;
+    padding: 0 8px; line-height: 44px; cursor: pointer; font-weight: 600;
+  }
+  th[aria-sort=ascending] button::after { content: " \25B2"; font-size: .75em; }
+  th[aria-sort=descending] button::after { content: " \25BC"; font-size: .75em; }
+  td.empty { color: var(--muted); }
+  tbody tr:nth-child(even) td { background: var(--bg-alt); }
+
+  /* Narrow containers: each row becomes a card of label/value pairs. */
+  body.compact table, body.compact tbody, body.compact tr, body.compact td { display: block; width: 100%; }
+  body.compact thead { display: none; }
+  body.compact tr { border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 8px; }
+  body.compact tbody tr:nth-child(even) td { background: none; }
+  body.compact td { border-bottom: 0; padding: 3px 10px; }
+  body.compact td::before { content: attr(data-label); display: block; color: var(--muted); font-family: var(--mono); font-size: .9em; }
+  body.compact .sort { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .sort { display: none; }
+
+  /* The inline card keeps to the essentials; the time-zone note is for the table. */
+  body.inline-card .full-only { display: none; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">records</h1>
+    <span class="meta" id="meta">Waiting for the result…</span>
+    <span class="query" id="query" hidden></span>
+  </header>
+  <div id="notes"></div>
+
+  <section id="summary" hidden>
+    <ul class="preview" id="preview"></ul>
+    <div class="actions"><button type="button" id="expand" hidden>Open table</button></div>
+  </section>
+
+  <section id="full" hidden>
+    <input type="search" id="filter" placeholder="Filter rows" aria-label="Filter rows">
+    <div class="sort" id="sort" aria-label="Sort by"></div>
+    <table>
+      <thead><tr id="head"></tr></thead>
+      <tbody id="body"></tbody>
+    </table>
+  </section>
+
+  <p class="empty-state" id="empty" hidden></p>
+</main>
+<script>
+(() => {
+  "use strict";
+  const PROTOCOL_VERSION = "2026-01-26";
+  const PREVIEW_ROWS = 3;
+  const host = window.parent;
+  const $ = (id) => document.getElementById(id);
+
+  let nextId = 1;
+  const pending = new Map();
+  let context = {};
+  let args = {};
+  let data = null;       // the result envelope, once it arrives
+  let columns = [];
+  let rows = [];         // rows[i][j] is the display text of record i, column j
+  let sort = { column: null, descending: false };
+
+  // --- JSON-RPC over postMessage ---------------------------------------------
+  function post(message) { host.postMessage(Object.assign({ jsonrpc: "2.0" }, message), "*"); }
+  function notify(method, params) { post({ method, params: params || {} }); }
+  function request(method, params) {
+    const id = nextId++;
+    post({ id, method, params });
+    return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+  }
+
+  // --- host context: theme, style variables, safe area, display mode ---------
+  function applyContext(update) {
+    if (!update || typeof update !== "object") return;
+    context = Object.assign({}, context, update);
+    const root = document.documentElement.style;
+    if (context.theme === "light" || context.theme === "dark") root.colorScheme = context.theme;
+    const variables = context.styles && context.styles.variables;
+    if (variables && typeof variables === "object") {
+      for (const [name, value] of Object.entries(variables)) {
+        if (typeof value === "string" && name.startsWith("--")) root.setProperty(name, value);
+      }
+    }
+    const insets = context.safeAreaInsets || {};
+    for (const side of ["top", "right", "bottom", "left"]) {
+      const px = Number(insets[side]);
+      root.setProperty("--safe-" + side, (Number.isFinite(px) && px > 0 ? px : 0) + "px");
+    }
+    layOut();
+  }
+
+  const canExpand = () => Array.isArray(context.availableDisplayModes)
+    && context.availableDisplayModes.includes("fullscreen");
+  const isFullscreen = () => context.displayMode === "fullscreen";
+
+  function containerWidth() {
+    const size = context.containerDimensions;
+    if (size && typeof size.width === "number") return size.width;
+    if (size && typeof size.maxWidth === "number") return size.maxWidth;
+    return document.documentElement.clientWidth;
+  }
+
+  // --- size reporting: inline views fit their content ------------------------
+  let lastHeight = 0;
+  let initialized = false;
+  function reportSize() {
+    if (!initialized) return;
+    const height = Math.ceil(document.documentElement.getBoundingClientRect().height);
+    if (height !== lastHeight) {
+      lastHeight = height;
+      notify("ui/notifications/size-changed", { height });
+    }
+  }
+  new ResizeObserver(reportSize).observe(document.documentElement);
+
+  // --- values ------------------------------------------------------------
+  function cellText(value) {
+    if (value === null || value === undefined) return "";
+    if (typeof value === "string") return value;
+    if (typeof value === "number" || typeof value === "boolean") return String(value);
+    if (typeof value === "object") {
+      // display_value=all gives {display_value, value}; references give {link, value}.
+      if (typeof value.display_value === "string" && value.display_value !== "") return value.display_value;
+      if ("value" in value) return cellText(value.value);
+    }
+    return JSON.stringify(value);
+  }
+
+  function columnsFor(records) {
+    const requested = typeof args.fields === "string"
+      ? args.fields.split(",").map((f) => f.trim()).filter(Boolean)
+      : [];
+    const seen = new Set();
+    const order = [];
+    const add = (name) => { if (!seen.has(name)) { seen.add(name); order.push(name); } };
+    requested.forEach(add);
+    for (const record of records) {
+      if (record && typeof record === "object") Object.keys(record).forEach(add);
+    }
+    return order;
+  }
+
+  function note(kind, text, extra) {
+    if (!text) return;
+    const p = document.createElement("p");
+    p.className = "note " + kind + (extra ? " " + extra : "");
+    p.textContent = text;
+    $("notes").appendChild(p);
+  }
+
+  // --- layout ------------------------------------------------------------
+  function layOut() {
+    document.body.classList.toggle("compact", containerWidth() < 600);
+    $("expand").hidden = !canExpand() || isFullscreen();
+    if (!data || rows.length === 0) return;
+    // The full table shows in fullscreen, and inline when the host offers no
+    // larger mode; otherwise inline is the summary card.
+    const full = isFullscreen() || !canExpand();
+    $("summary").hidden = full;
+    $("full").hidden = !full;
+    document.body.classList.toggle("inline-card", !full);
+    if (full) { renderHead(); renderRows(); } else { renderPreview(); }
+  }
+
+  function renderPreview() {
+    const list = $("preview");
+    list.replaceChildren();
+    const [first, second] = columns;
+    rows.slice(0, PREVIEW_ROWS).forEach((row) => {
+      const li = document.createElement("li");
+      const primary = document.createElement("span");
+      primary.className = "primary";
+      primary.textContent = row[0] || "(empty)";
+      li.appendChild(primary);
+      if (second !== undefined && row[1]) {
+        const secondary = document.createElement("span");
+        secondary.className = "secondary";
+        secondary.textContent = row[1];
+        li.appendChild(secondary);
+      }
+      list.appendChild(li);
+    });
+    if (rows.length > PREVIEW_ROWS) {
+      const li = document.createElement("li");
+      li.className = "more";
+      li.textContent = `and ${rows.length - PREVIEW_ROWS} more`;
+      list.appendChild(li);
+    }
+    if (first === undefined) list.replaceChildren();
+  }
+
+  function sortBy(i) {
+    sort = { column: i, descending: sort.column === i ? !sort.descending : false };
+    renderHead();
+    renderRows();
+  }
+
+  function renderHead() {
+    const head = $("head");
+    const sorter = $("sort");
+    head.replaceChildren();
+    sorter.replaceChildren();
+    columns.forEach((name, i) => {
+      const th = document.createElement("th");
+      th.scope = "col";
+      if (sort.column === i) th.setAttribute("aria-sort", sort.descending ? "descending" : "ascending");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = name;
+      button.addEventListener("click", () => sortBy(i));
+      th.appendChild(button);
+      head.appendChild(th);
+      // Compact layout hides the header row, so it gets visible sort buttons.
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.textContent = name + (sort.column === i ? (sort.descending ? " ▼" : " ▲") : "");
+      chip.addEventListener("click", () => sortBy(i));
+      sorter.appendChild(chip);
+    });
+  }
+
+  function renderRows() {
+    const filter = $("filter").value.trim().toLowerCase();
+    let visible = rows;
+    if (filter) visible = rows.filter((row) => row.some((text) => text.toLowerCase().includes(filter)));
+    if (sort.column !== null) {
+      const i = sort.column;
+      const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+      visible = visible.slice().sort((a, b) => collator.compare(a[i], b[i]) * (sort.descending ? -1 : 1));
+    }
+    const body = $("body");
+    body.replaceChildren();
+    for (const row of visible) {
+      const tr = document.createElement("tr");
+      row.forEach((text, j) => {
+        const td = document.createElement("td");
+        td.textContent = text;
+        td.dataset.label = columns[j];
+        if (text === "") td.className = "empty";
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    }
+    const shown = filter ? `${visible.length} of ${rows.length} shown` : "";
+    $("meta").textContent = [countText(), shown].filter(Boolean).join(" · ");
+  }
+
+  function countText() {
+    if (!data) return "";
+    const total = typeof data.count === "number" ? data.count : data.records.length;
+    return `${total} ${total === 1 ? "row" : "rows"}` +
+      (typeof data.next_offset === "number" ? ` · more from offset ${data.next_offset}` : "");
+  }
+
+  function renderResult(result) {
+    $("notes").replaceChildren();
+    if (typeof args.table_name === "string") $("title").textContent = args.table_name;
+    if (typeof args.query === "string" && args.query) {
+      $("query").textContent = args.query;
+      $("query").hidden = false;
+    }
+
+    if (result && result.isError) {
+      const text = (result.content || []).filter((b) => b && b.type === "text").map((b) => b.text).join("\n");
+      $("meta").textContent = "The call failed";
+      note("error", text || "The tool returned an error.");
+      return;
+    }
+    let envelope = result && result.structuredContent;
+    if (!envelope && result && Array.isArray(result.content)) {
+      const text = result.content.find((block) => block && block.type === "text");
+      if (text) { try { envelope = JSON.parse(text.text); } catch (_) { envelope = null; } }
+    }
+    if (!envelope || !Array.isArray(envelope.records)) {
+      $("meta").textContent = "No records in this result";
+      return;
+    }
+
+    data = envelope;
+    note("warning", data.warning);
+    if (data.truncated) note("info", data.note || "The list was cut to fit the size limit.");
+    note("info", data.display_note, "full-only");
+
+    columns = columnsFor(data.records);
+    rows = data.records.map((record) => columns.map((name) => cellText(record ? record[name] : "")));
+    sort = { column: null, descending: false };
+    $("meta").textContent = countText();
+
+    if (rows.length === 0) {
+      $("summary").hidden = true;
+      $("full").hidden = true;
+      $("empty").hidden = false;
+      $("empty").textContent = "No rows. Rows hidden by an ACL do not show up either, so 0 rows is not proof that none exist.";
+      return;
+    }
+    $("empty").hidden = true;
+    $("filter").hidden = rows.length < 2;
+    layOut();
+  }
+
+  $("filter").addEventListener("input", renderRows);
+  $("expand").addEventListener("click", () => {
+    // Must run inside the click handler: hosts only grant fullscreen right
+    // after a user gesture.
+    request("ui/request-display-mode", { mode: "fullscreen" }).then((result) => {
+      if (result && typeof result.mode === "string") applyContext({ displayMode: result.mode });
+    }, () => {});
+  });
+
+  // --- messages from the host --------------------------------------------
+  window.addEventListener("message", (event) => {
+    if (event.source !== host) return;
+    const message = event.data;
+    if (!message || message.jsonrpc !== "2.0") return;
+
+    if (message.id !== undefined && message.method === undefined) {
+      const waiter = pending.get(message.id);
+      if (waiter) {
+        pending.delete(message.id);
+        if (message.error) waiter.reject(message.error); else waiter.resolve(message.result);
+      }
+      return;
+    }
+
+    switch (message.method) {
+      case "ui/notifications/tool-input":
+        args = (message.params && message.params.arguments) || {};
+        if (typeof args.table_name === "string") $("title").textContent = args.table_name;
+        $("meta").textContent = "Loading…";
+        break;
+      case "ui/notifications/tool-result":
+        renderResult(message.params);
+        break;
+      case "ui/notifications/tool-cancelled":
+        $("meta").textContent = "The call was cancelled";
+        break;
+      case "ui/notifications/host-context-changed":
+        applyContext(message.params);
+        break;
+      case "ui/resource-teardown":
+      case "ping":
+        if (message.id !== undefined) post({ id: message.id, result: {} });
+        break;
+      default:
+        if (message.id !== undefined) {
+          post({ id: message.id, error: { code: -32601, message: "Method not found" } });
+        }
+    }
+  });
+
+  request("ui/initialize", {
+    appInfo: { name: "servicenow-record-table", version: "1" },
+    appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+    protocolVersion: PROTOCOL_VERSION,
+  }).then((result) => {
+    applyContext(result && result.hostContext);
+    notify("ui/notifications/initialized");
+    initialized = true;
+    reportSize();
+  }, () => {
+    $("meta").textContent = "This client did not start the app";
+  });
+  window.addEventListener("resize", layOut);
+})();
+</script>
+</body>
+</html>

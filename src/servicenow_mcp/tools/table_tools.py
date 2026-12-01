@@ -9,6 +9,7 @@ from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple
 
 from pydantic import Field
 
+from servicenow_mcp.apps import RECORD_TABLE_APP
 from servicenow_mcp.middleware.read_only_identity import caller_claims
 from servicenow_mcp.server import get_config, make_sn_request, mcp
 from servicenow_mcp.tools import annotations
@@ -414,7 +415,11 @@ def history_warning(
     )
 
 
-@mcp.tool(tags={"read", "table"}, annotations=annotations.READ)
+@mcp.tool(
+    tags={"read", "table"},
+    annotations=annotations.read("List records"),
+    app=RECORD_TABLE_APP,
+)
 def list_records(
     table_name: Annotated[
         str,
@@ -440,7 +445,7 @@ def list_records(
     response_format: ResponseFormat = "detailed",
     display_value: DisplayValue = "false",
 ) -> RecordList:
-    """List records from any ServiceNow table with optional filtering, field selection, and pagination"""
+    """List records from any ServiceNow table through the ServiceNow Table API (/api/now/table), with an optional encoded query, field selection and pagination"""
     config = get_config()
 
     url = build_url(config.api_url, "table", table_name)
@@ -479,7 +484,7 @@ def list_records(
     return payload
 
 
-@mcp.tool(tags={"read", "table"}, annotations=annotations.READ)
+@mcp.tool(tags={"read", "table"}, annotations=annotations.read("Get a record"))
 def get_record(
     table_name: Annotated[str, Field(description="The ServiceNow table name")],
     sys_id: Annotated[str, Field(description="The sys_id of the record")],
@@ -506,14 +511,14 @@ def get_record(
     return data.get("result", {})
 
 
-@mcp.tool(tags={"write", "table"}, annotations=annotations.CREATE)
+@mcp.tool(tags={"write", "table"}, annotations=annotations.create("Create a record"))
 def create_record(
     table_name: Annotated[str, Field(description="The ServiceNow table name")],
     data: Annotated[
         Dict[str, Any], Field(description="Record field values as key-value pairs")
     ],
 ) -> Dict[str, Any]:
-    """Create a new record in any ServiceNow table"""
+    """Create a new record in any ServiceNow table through the ServiceNow Table API (/api/now/table)"""
     config = get_config()
 
     url = build_url(config.api_url, "table", table_name)
@@ -523,7 +528,7 @@ def create_record(
     return {"sys_id": result.get("sys_id"), "record": result}
 
 
-@mcp.tool(tags={"write", "table"}, annotations=annotations.UPDATE)
+@mcp.tool(tags={"write", "table"}, annotations=annotations.update("Update a record"))
 def update_record(
     table_name: Annotated[str, Field(description="The ServiceNow table name")],
     sys_id: Annotated[str, Field(description="The sys_id of the record to update")],
@@ -531,7 +536,7 @@ def update_record(
         Dict[str, Any], Field(description="Fields to update as key-value pairs")
     ],
 ) -> Dict[str, Any]:
-    """Update an existing record in a ServiceNow table"""
+    """Update an existing record in a ServiceNow table through the ServiceNow Table API (/api/now/table)"""
     config = get_config()
 
     url = build_url(config.api_url, "table", table_name, sys_id)
@@ -541,7 +546,7 @@ def update_record(
     return {"sys_id": result.get("sys_id"), "record": result}
 
 
-@mcp.tool(tags={"write", "table"}, annotations=annotations.DELETE)
+@mcp.tool(tags={"write", "table"}, annotations=annotations.delete("Delete a record"))
 def delete_record(
     table_name: Annotated[str, Field(description="The ServiceNow table name")],
     sys_id: Annotated[str, Field(description="The sys_id of the record to delete")],
@@ -554,7 +559,7 @@ def delete_record(
     return {"deleted": True, "table": table_name, "sys_id": sys_id}
 
 
-@mcp.tool(tags={"read", "table"}, annotations=annotations.READ)
+@mcp.tool(tags={"read", "table"}, annotations=annotations.read("Aggregate records"))
 def aggregate_records(
     table_name: Annotated[
         str,
@@ -601,7 +606,7 @@ def aggregate_records(
     ] = None,
     display_value: GroupDisplayValue = "false",
 ) -> Dict[str, Any]:
-    """Aggregate records using COUNT, AVG, MIN, MAX, SUM with optional GROUP BY via the Stats API.
+    """Aggregate records using COUNT, AVG, MIN, MAX, SUM with optional GROUP BY through the ServiceNow Aggregate API (/api/now/stats).
 
     If the Stats API is refused (401) while list_records works, count with
     list_records instead: the same query, fields="sys_id", limit=1000, paging

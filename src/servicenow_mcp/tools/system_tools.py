@@ -30,7 +30,7 @@ from servicenow_mcp.utils.user import fetch_current_user
 logger = logging.getLogger(__name__)
 
 
-@mcp.tool(tags={"read", "admin"}, annotations=annotations.READ)
+@mcp.tool(tags={"read", "admin"}, annotations=annotations.read("Get system properties"))
 def get_system_properties(
     query: Annotated[
         Optional[str],
@@ -42,7 +42,7 @@ def get_system_properties(
         int, Field(ge=1, le=100, description="Maximum number of properties to return")
     ] = 20,
 ) -> PropertyList:
-    """Query ServiceNow system properties"""
+    """Query ServiceNow system properties (sys_properties) through the ServiceNow Table API (/api/now/table); query is an encoded query"""
     config = get_config()
 
     url = build_url(config.api_url, "table", "sys_properties")
@@ -59,7 +59,7 @@ def get_system_properties(
     return {"count": len(result), "properties": result}
 
 
-@mcp.tool(tags={"read", "admin"}, annotations=annotations.READ)
+@mcp.tool(tags={"read", "admin"}, annotations=annotations.read("Get the current user"))
 def get_current_user(
     fields: Annotated[
         Optional[str],
@@ -73,7 +73,7 @@ def get_current_user(
     return fetch_current_user(config.api_url, config.timeout, fields)
 
 
-@mcp.tool(tags={"read", "admin"}, annotations=annotations.READ)
+@mcp.tool(tags={"read", "admin"}, annotations=annotations.read("Get a table's schema"))
 def get_table_schema(
     table_name: Annotated[str, Field(description="The table name to get schema for")],
     limit: Annotated[
@@ -164,7 +164,10 @@ def _reference_queries(table: str, field: Optional[str]) -> List[_Query]:
     ]  # fmt: skip
 
 
-@mcp.tool(tags={"read", "admin"}, annotations=annotations.READ)
+@mcp.tool(
+    tags={"read", "admin"},
+    annotations=annotations.read("Find references to a table or field"),
+)
 def find_references(
     table_name: Annotated[
         str,

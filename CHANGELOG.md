@@ -2,7 +2,32 @@
 
 ## [Unreleased]
 
+### Upgrade notes
+- **Write tools ask more often.** `create_record`, `create_ci`, `create_update_set` and
+  `set_current_update_set` now say `destructiveHint: true`, as Anthropic's directory review asks
+  for every tool that modifies data. A client that runs non-destructive writes without asking
+  will now ask before these too.
+- **Smaller pages.** A tool result is cut at 160 KB (the JSON text and `structuredContent`
+  together, so about 80 KB of text) instead of 500 KB, to fit Claude's per-result limits. List
+  tools still say `truncated: true` and `next_offset`: a query that returned everything in one
+  call may now need a second page.
+- **Tool descriptions and titles changed** (what the model reads): each tool has a written
+  `title`, and the tools that take an encoded query or a request body name the ServiceNow Table
+  API or Aggregate API. Behaviour evals may move slightly.
+
 ### Added
+- **An interactive table for `list_records` (MCP Apps).** Clients that support MCP Apps (Claude,
+  VS Code, MCPJam and others) show the rows as a summary card in the conversation that opens
+  into a full table with a filter and sortable columns; below 600px the rows reflow into cards.
+  The view is one self-contained HTML file served as `ui://servicenow/record-table.html`: it loads
+  nothing external, calls no tools and writes record text only as text. Other clients get the same
+  result as before ([MCP Apps](docs/mcp-apps.md)).
+- **[Directory compliance](docs/directory-compliance.md)**: each rule of Anthropic's Software
+  Directory Policy, connector review criteria, plugin pre-submission checklist and MCP Apps
+  guidelines, with this repository's status. `tests/test_directory_compliance.py` enforces the
+  rules code can check: a title and a read-only or destructive hint on every tool, short names,
+  no catch-all write tool, the target API named in query tools, no steering phrases in
+  descriptions, and a result size that fits Claude's limits.
 - **`docs/contract.json`**: the server's MCP contract as a client receives it (every tool's
   description, input and output schema, annotations and tags; the resources, resource templates
   and prompts; the server instructions), read offline with the default settings by
@@ -12,6 +37,12 @@
   hand-written tables above it stay as they are.
 - `tests/test_contract.py` fails when either drifts from the code; `scripts/contract.py --write`
   regenerates both.
+
+### Changed
+- `docs/native-mcp.md`: ServiceNow's MCP Apps need Zurich Patch 11 or Australia Patch 4
+  (`sn_mcp_server` 1.6), and the Console needs no licence of its own beyond an activated Now
+  Assist application while each business-unit server needs its entitlement; a row compares the
+  two projects' MCP Apps.
 
 ## [0.9.3] - 2026-10-28
 

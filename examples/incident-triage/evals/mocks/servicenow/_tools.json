@@ -2,8 +2,8 @@
   "tools": [
     {
       "name": "aggregate_records",
-      "title": "Aggregate Records",
-      "description": "Aggregate records using COUNT, AVG, MIN, MAX, SUM with optional GROUP BY via the Stats API.\n\nIf the Stats API is refused (401) while list_records works, count with\nlist_records instead: the same query, fields=\"sys_id\", limit=1000, paging\nwith offset.",
+      "title": "Aggregate records",
+      "description": "Aggregate records using COUNT, AVG, MIN, MAX, SUM with optional GROUP BY through the ServiceNow Aggregate API (/api/now/stats).\n\nIf the Stats API is refused (401) while list_records works, count with\nlist_records instead: the same query, fields=\"sys_id\", limit=1000, paging\nwith offset.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -117,6 +117,7 @@
         "type": "object"
       },
       "annotations": {
+        "title": "Aggregate records",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -133,8 +134,8 @@
     },
     {
       "name": "create_ci",
-      "title": "Create Ci",
-      "description": "Create a new CMDB configuration item",
+      "title": "Create a configuration item",
+      "description": "Create a new CMDB configuration item through the ServiceNow Table API (/api/now/table)",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -155,8 +156,9 @@
         "type": "object"
       },
       "annotations": {
+        "title": "Create a configuration item",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -171,8 +173,8 @@
     },
     {
       "name": "create_record",
-      "title": "Create Record",
-      "description": "Create a new record in any ServiceNow table",
+      "title": "Create a record",
+      "description": "Create a new record in any ServiceNow table through the ServiceNow Table API (/api/now/table)",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -193,8 +195,9 @@
         "type": "object"
       },
       "annotations": {
+        "title": "Create a record",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -209,7 +212,7 @@
     },
     {
       "name": "create_update_set",
-      "title": "Create Update Set",
+      "title": "Create an update set",
       "description": "Create a new update set for tracking customizations",
       "inputSchema": {
         "additionalProperties": false,
@@ -249,8 +252,9 @@
         "type": "object"
       },
       "annotations": {
+        "title": "Create an update set",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -265,7 +269,7 @@
     },
     {
       "name": "delete_record",
-      "title": "Delete Record",
+      "title": "Delete a record",
       "description": "Delete a record from a ServiceNow table by sys_id",
       "inputSchema": {
         "additionalProperties": false,
@@ -286,6 +290,7 @@
         "type": "object"
       },
       "annotations": {
+        "title": "Delete a record",
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": true,
@@ -302,7 +307,7 @@
     },
     {
       "name": "find_references",
-      "title": "Find References",
+      "title": "Find references to a table or field",
       "description": "Where-used for a table or one of its fields: the business rules, client scripts, UI policies, ACLs, script includes and reference fields that touch it.\n\nReturns names, sys_ids and flags only, never script, condition or ACL\nbodies. Script matches (script includes; business rules and client scripts\nin field mode) are text matches, so expect false positives. Only this exact\ntable is matched: run it again for a parent table (get_table_schema's\nhierarchy) to find rules and ACLs defined there. A source this identity\ncan't read (403, or a 401 from an access policy that leaves its table out)\nis listed in not_assessable (under OAuth each such source costs one token\nrefresh). Under basic auth the first 401 is an error (a refused password\nlooks the same), and so is a refused OAuth secret; rows hidden by an ACL\nare simply missing. complete=false means the source hit the limit.",
       "inputSchema": {
         "additionalProperties": false,
@@ -417,6 +422,7 @@
         "type": "object"
       },
       "annotations": {
+        "title": "Find references to a table or field",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -433,7 +439,7 @@
     },
     {
       "name": "get_ci",
-      "title": "Get Ci",
+      "title": "Get a configuration item",
       "description": "Get a single CMDB configuration item by sys_id",
       "inputSchema": {
         "additionalProperties": false,
@@ -464,6 +470,7 @@
         "type": "object"
       },
       "annotations": {
+        "title": "Get a configuration item",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -480,7 +487,7 @@
     },
     {
       "name": "get_ci_relationships",
-      "title": "Get Ci Relationships",
+      "title": "Get CI relationships",
       "description": "Get relationships for a CMDB configuration item (parent and child)",
       "inputSchema": {
         "additionalProperties": false,
@@ -549,6 +556,7 @@
         "type": "object"
       },
       "annotations": {
+        "title": "Get CI relationships",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -565,7 +573,7 @@
     },
     {
       "name": "get_current_user",
-      "title": "Get Current User",
+      "title": "Get the current user",
       "description": "Get the authenticated user's identity and directly assigned, active roles",
       "inputSchema": {
         "additionalProperties": false,
@@ -586,6 +594,7 @@
         "type": "object"
       },
       "annotations": {
+        "title": "Get the current user",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -602,7 +611,7 @@
     },
     {
       "name": "get_record",
-      "title": "Get Record",
+      "title": "Get a record",
       "description": "Get a single record from a ServiceNow table by sys_id.\n\nIf this is refused (401) while list_records works, call list_records with\nquery=\"sys_id=<sys_id>\" and limit=1 instead.",
       "inputSchema": {
         "additionalProperties": false,
@@ -645,6 +654,7 @@
         "type": "object"
       },
       "annotations": {
+        "title": "Get a record",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -661,8 +671,8 @@
     },
     {
       "name": "get_system_properties",
-      "title": "Get System Properties",
-      "description": "Query ServiceNow system properties",
+      "title": "Get system properties",
+      "description": "Query ServiceNow system properties (sys_properties) through the ServiceNow Table API (/api/now/table); query is an encoded query",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -714,6 +724,7 @@
         "type": "object"
       },
       "annotations": {
+        "title": "Get system properties",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -730,7 +741,7 @@
     },
     {
       "name": "get_table_schema",
-      "title": "Get Table Schema",
+      "title": "Get a table's schema",
       "description": "Get the data dictionary (field definitions) for a ServiceNow table, including inherited fields",
       "inputSchema": {
         "additionalProperties": false,
@@ -794,6 +805,7 @@
         "type": "object"
       },
       "annotations": {
+        "title": "Get a table's schema",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -810,7 +822,7 @@
     },
     {
       "name": "get_update_set",
-      "title": "Get Update Set",
+      "title": "Get an update set",
       "description": "Get details of a specific update set by sys_id",
       "inputSchema": {
         "additionalProperties": false,
@@ -826,6 +838,7 @@
         "type": "object"
       },
       "annotations": {
+        "title": "Get an update set",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -842,8 +855,8 @@
     },
     {
       "name": "list_ci",
-      "title": "List Ci",
-      "description": "List CMDB configuration items with optional class and query filtering",
+      "title": "List configuration items",
+      "description": "List CMDB configuration items through the ServiceNow Table API (/api/now/table), with an optional class and encoded query",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -950,6 +963,7 @@
         "type": "object"
       },
       "annotations": {
+        "title": "List configuration items",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -966,8 +980,8 @@
     },
     {
       "name": "list_records",
-      "title": "List Records",
-      "description": "List records from any ServiceNow table with optional filtering, field selection, and pagination",
+      "title": "List records",
+      "description": "List records from any ServiceNow table through the ServiceNow Table API (/api/now/table), with an optional encoded query, field selection and pagination",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1084,12 +1098,16 @@
         "type": "object"
       },
       "annotations": {
+        "title": "List records",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false
       },
       "_meta": {
+        "ui": {
+          "resourceUri": "ui://servicenow/record-table.html"
+        },
         "fastmcp": {
           "tags": [
             "read",
@@ -1100,7 +1118,7 @@
     },
     {
       "name": "list_update_set_changes",
-      "title": "List Update Set Changes",
+      "title": "List an update set's changes",
       "description": "List all customer updates (changes) within an update set",
       "inputSchema": {
         "additionalProperties": false,
@@ -1148,6 +1166,7 @@
         "type": "object"
       },
       "annotations": {
+        "title": "List an update set's changes",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -1164,8 +1183,8 @@
     },
     {
       "name": "list_update_sets",
-      "title": "List Update Sets",
-      "description": "List update sets with optional state and query filtering",
+      "title": "List update sets",
+      "description": "List update sets (sys_update_set) through the ServiceNow Table API (/api/now/table), with an optional state and encoded query",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1229,6 +1248,7 @@
         "type": "object"
       },
       "annotations": {
+        "title": "List update sets",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -1245,7 +1265,7 @@
     },
     {
       "name": "set_current_update_set",
-      "title": "Set Current Update Set",
+      "title": "Set the current update set",
       "description": "Set an update set as the current active update set",
       "inputSchema": {
         "additionalProperties": false,
@@ -1261,8 +1281,9 @@
         "type": "object"
       },
       "annotations": {
+        "title": "Set the current update set",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": true,
         "openWorldHint": false
       },
@@ -1277,8 +1298,8 @@
     },
     {
       "name": "update_ci",
-      "title": "Update Ci",
-      "description": "Update a CMDB configuration item",
+      "title": "Update a configuration item",
+      "description": "Update a CMDB configuration item through the ServiceNow Table API (/api/now/table)",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1304,6 +1325,7 @@
         "type": "object"
       },
       "annotations": {
+        "title": "Update a configuration item",
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": true,
@@ -1320,8 +1342,8 @@
     },
     {
       "name": "update_record",
-      "title": "Update Record",
-      "description": "Update an existing record in a ServiceNow table",
+      "title": "Update a record",
+      "description": "Update an existing record in a ServiceNow table through the ServiceNow Table API (/api/now/table)",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1347,6 +1369,7 @@
         "type": "object"
       },
       "annotations": {
+        "title": "Update a record",
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": true,

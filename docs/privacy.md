@@ -6,6 +6,7 @@ mcp-server-servicenow is an open-source program that runs on your machine (or on
 
 - **Only to your ServiceNow instance.** Every request goes to the instance in `SERVICENOW_INSTANCE_URL`: the Table, Stats, CMDB and schema APIs, and the instance's own OAuth token endpoint when you use OAuth. Nothing goes to the maintainer or to any other service.
 - **Your credentials stay with you.** The server reads them from its environment at start, sends them only to that instance, and never writes them to disk or to its logs.
+- **The MCP App view sends nothing.** The `list_records` table that clients with MCP Apps show is one self-contained HTML file: it loads no script, style, font or image from anywhere, makes no network request and calls no tool. It only displays the result your client already received.
 - **No telemetry, no analytics, no update checks.** FastMCP, the framework the server is built on, checks PyPI for a newer FastMCP when it starts; the server turns that off. FastMCP's OpenTelemetry hooks export nothing unless you install and configure an exporter yourself.
 
 ## What it keeps

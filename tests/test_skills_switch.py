@@ -35,6 +35,9 @@ DATA_RESOURCES = {
 }
 SCHEMA_TEMPLATE = "servicenow://schema/{table_name}"
 QUERY_SYNTAX = "servicenow://help/query-syntax"
+# MCP App views (ui://) are served in both modes, alongside the data resources.
+# They are new since 0.9.2, so _probe sets them apart from the golden list.
+APP_RESOURCES = ["ui://servicenow/record-table.html"]
 SKILLS = (
     "servicenow-cmdb",
     "reviewing-update-sets",
@@ -369,6 +372,10 @@ def _probe(
     )
     assert done.returncode == 0, done.stderr[-2000:]
     result: dict[str, Any] = json.loads(done.stdout.strip().splitlines()[-1])
+    listed = result["listed"]
+    result["apps"] = [u for u in listed if u.startswith("ui://")]
+    result["listed"] = [u for u in listed if not u.startswith("ui://")]
+    result["resources"] = sorted(result["listed"])
     return result
 
 
@@ -376,6 +383,7 @@ class TestServedResources:
     def test_off_serves_data_resources_only(self, tmp_path: Path) -> None:
         got = _probe(tmp_path, env={"SERVICENOW_SKILLS": "off"})
         assert set(got["resources"]) == DATA_RESOURCES
+        assert got["apps"] == APP_RESOURCES
         # The 0.9.2 order, less the query-syntax alias and the skills.
         assert got["listed"] == RESOURCES_092[:3]
         assert got["templates"] == [SCHEMA_TEMPLATE]
@@ -394,6 +402,7 @@ class TestServedResources:
         assert {f"skill://{n}/SKILL.md" for n in SKILLS} <= resources
         assert sum(u.startswith("skill://") for u in resources) == 15
         assert len(resources) == 19
+        assert got["apps"] == APP_RESOURCES
         assert got["templates"] == [SCHEMA_TEMPLATE]
         assert set(got["reads"].values()) == {"read"}
         assert got["instructions"] == SERVER_INSTRUCTIONS

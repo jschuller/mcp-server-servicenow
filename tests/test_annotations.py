@@ -7,6 +7,8 @@ from servicenow_mcp.server import mcp
 from tests.conftest import init_test_services
 from tests.inventory import ALL_TOOLS
 
+# Anthropic's directory review asks for destructiveHint: true on every tool that
+# modifies data, creates included (docs/directory-compliance.md).
 DESTRUCTIVE = {"update_record", "update_ci", "delete_record"}
 CREATES = {"create_record", "create_ci", "create_update_set", "set_current_update_set"}
 
@@ -42,7 +44,14 @@ async def test_destructive_hint_matches_tool_semantics() -> None:
     for name in DESTRUCTIVE:
         assert tools[name].annotations.destructive_hint is True, name
     for name in CREATES:
-        assert tools[name].annotations.destructive_hint is False, name
+        assert tools[name].annotations.destructive_hint is True, name
+    idempotent = {name: tools[name].annotations.idempotent_hint for name in CREATES}
+    assert idempotent == {
+        "create_record": False,
+        "create_ci": False,
+        "create_update_set": False,
+        "set_current_update_set": True,
+    }
 
 
 @pytest.mark.asyncio

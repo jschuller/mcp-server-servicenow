@@ -95,7 +95,7 @@ class TestSkillListing:
             resources = await client.list_resources()
             templates = await client.list_resource_templates()
         assert sum(str(r.uri).startswith("skill://") for r in resources) == 15
-        assert len(resources) == 19
+        assert len(resources) == 20  # incl. the ui:// app view
         assert len(templates) == 1  # servicenow://schema/{table_name} only
 
     async def test_read_only_mode_keeps_skills(self) -> None:
