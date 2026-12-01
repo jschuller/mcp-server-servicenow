@@ -119,6 +119,17 @@ the release (see Failure modes).
      a read and a scratch update work.
    - Plugin: `claude --plugin-dir .` with only `SERVICENOW_INSTANCE_URL/USERNAME/PASSWORD`
      set must start (the `${VAR:-default}` passthrough check).
+   - Plugin directory rules (kept true whether or not the plugin is submitted). Validate a
+     clean export, not the checkout: the directory sees only committed files, and a checkout
+     holds untracked ones (`.mcp.json`, `.DS_Store`) that would fail the check.
+     `d=$(mktemp -d) && git archive HEAD | tar -x -C "$d" && command claude plugin validate --profile directory "$d"`
+     must exit 0 and name no problem the directory refuses a submission for. The command runs
+     a subset of [the directory's checklist](https://claude.com/docs/plugins/pre-submission-checklist);
+     read the checklist again when the manifest, the launcher or how credentials reach the
+     server changes. Known and accepted as of 0.9.3: no icon (a warning), and four things the
+     directory holds for a reviewer rather than refuses: the pinned `uvx` launcher, credentials
+     read from the shell environment, `uv.lock` over 256 KiB, and a plugin name that is also a
+     brand.
    - the four `skill://…/SKILL.md` resources list and read (Claude Code `/mcp` → resources).
    - Skills off: the smoke's `skills off:` lines must pass (3 resources plus the schema
      template, no `skill://`, 834-character instructions that name no skill). In Claude Code,
