@@ -22,6 +22,12 @@
   The view is one self-contained HTML file served as `ui://servicenow/record-table.html`: it loads
   nothing external, calls no tools and writes record text only as text. Other clients get the same
   result as before ([MCP Apps](docs/mcp-apps.md)).
+- **Our standard for MCP App views and the tools we build with** ([MCP Apps](docs/mcp-apps.md)):
+  views are read-only and self-contained; each is tested from a real tool result in a sandboxed
+  host under a deny-all content security policy, in every layout, with hostile record text and a
+  check of the messages it sends; development tools must work locally without an account, cloud
+  session or default telemetry. The page also says what a third-party inspector (MCPJam)
+  connects to before you use it with an instance.
 - **[Directory compliance](docs/directory-compliance.md)**: each rule of Anthropic's Software
   Directory Policy, connector review criteria, plugin pre-submission checklist and MCP Apps
   guidelines, with this repository's status. `tests/test_directory_compliance.py` enforces the

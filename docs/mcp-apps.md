@@ -20,44 +20,41 @@ The view is read-only by construction, and `tests/test_apps.py` holds it to that
 
 Writes stay with the write tools and your client's approval prompt. A form that writes records from inside a view is not planned until clients guarantee that a write started from a view still asks you first.
 
-## Which clients show it
+## See it
 
-Claude on the web and in Claude Desktop, VS Code with GitHub Copilot, MCPJam and other hosts of the MCP Apps extension render it; support varies by client and version, so check your client's notes. Claude Code in a terminal shows the text result.
+**In Claude.** Claude on the web and in Claude Desktop, and VS Code with GitHub Copilot, render MCP Apps; support varies by client and version, so check your client's notes. Claude Code in a terminal shows the text result. Add the server as usual ([client setup](clients.md)), use a release that lists MCP Apps in the [changelog](../CHANGELOG.md), and ask for a list of records, such as *"List the active incidents with their priority and state."* This is the check that counts before a release.
 
-## Try it in MCPJam
+**In a third-party inspector.** Inspectors such as [MCPJam Inspector](https://github.com/MCPJam/inspector) also render views, but read what they connect to first. MCPJam 3.26.1, checked on 2026-12-01:
 
-[MCPJam Inspector](https://github.com/MCPJam/inspector) renders MCP Apps on your machine. It needs Node.js 22 or later, and its web UI starts a guest session or asks you to sign in to MCPJam.
+- runs on your machine, yet its web page will not open without a session from MCPJam's cloud (a guest session or an MCPJam account);
+- sends error reports and usage analytics by default;
+- installs about 760 npm packages;
+- has features that save servers to its cloud and chat with models through its backend, and we have not verified what it syncs.
 
-1. Create the server entry in a file outside any repository, readable only by you, since it holds the password:
+If you use it, use a developer instance and a read-only identity, never a production instance or a password you can't rotate, keep the config file out of any repository, and leave its chat alone.
 
-   ```bash
-   mkdir -p ~/.config/mcpjam && cd ~/.config/mcpjam && umask 077
-   read -rs SERVICENOW_PASSWORD
-   cat > servicenow.json <<EOF
-   {
-     "mcpServers": {
-       "servicenow": {
-         "command": "uvx",
-         "args": ["mcp-server-servicenow==<version>"],
-         "env": {
-           "SERVICENOW_INSTANCE_URL": "https://devNNNNNN.service-now.com",
-           "SERVICENOW_USERNAME": "mcp.integration",
-           "SERVICENOW_PASSWORD": "$SERVICENOW_PASSWORD"
-         }
-       }
-     }
-   }
-   EOF
-   ```
+## Our standard for views
 
-   Use the first release that lists MCP Apps in the [changelog](../CHANGELOG.md). To try a checkout before that release, use `"command": "uv"` with `"args": ["run", "--frozen", "--directory", "/path/to/mcp-server-servicenow", "mcp-server-servicenow"]`.
+The views in this server, and any we add, follow these rules. `tests/test_apps.py` enforces the ones code can check, and the [directory compliance](directory-compliance.md) page maps them to Anthropic's guidelines.
 
-2. Start the inspector with that server:
+- **Read-only by default.** A view displays the result its tool returned. It calls no tool, sends no chat message, updates no model context and opens no link. A view that writes needs its own design review first, and the client must still ask before every write.
+- **Self-contained.** One HTML file, readable source, no build step, nothing loaded from outside it, so the host's default content security policy (no external origin) is enough. Adding an origin means declaring it in `_meta.ui.csp` and saying why in the directory compliance page.
+- **Record text is data.** Values are written with `textContent`, never as HTML, and never become links.
+- **The tool result is unchanged.** Clients without MCP Apps get exactly the result they got before the view existed.
+- **Fits the conversation.** Inline it is a compact card that sizes itself, with at most two actions at the bottom; anything larger opens in the side panel or full screen on a click. No nested scrolling, menus or popovers; 44px tap targets; it reflows from 320px wide; it follows the host's theme and safe areas.
+- **Speaks the protocol in order.** `ui/initialize`, then `ui/notifications/initialized`, then anything else; fullscreen only from a user gesture.
 
-   ```bash
-   npx @mcpjam/inspector@3.26.1 --config ~/.config/mcpjam/servicenow.json --server servicenow
-   ```
+## Testing a view
 
-3. Open the private link it prints, go to **Tools**, run `list_records` with `table_name` `incident`, `fields` `number,short_description,priority,state`, `display_value` `true`, and the card appears under the result. **Open table** opens the full table.
+Before a view ships, render it from a real tool result in a host, not only in unit tests:
 
-Delete `servicenow.json` when you're done, or keep it for an instance whose password you can rotate.
+1. **A real result.** Call the tool through the server (stdio) against a developer instance or a local stand-in with invented data, and use what it returns.
+2. **The host's rules.** A sandboxed iframe (`allow-scripts` only) under a deny-all content security policy, with the host answering `ui/initialize` and sending the tool input and result.
+3. **Every layout.** Inline with and without a fullscreen mode, fullscreen after the button, light and dark themes, and 390px (a phone) and desktop widths.
+4. **Hostile data.** A record whose text tells the model to do something, and values with HTML in them, shown as plain text.
+5. **The message log.** No console errors, and only the messages the view is allowed to send, in order.
+6. **One real client.** Claude Desktop or claude.ai before a release.
+
+## Tools we use to build this
+
+Development and test tools run locally first. Before we adopt one, it must work without an account or a cloud session for local use, send no telemetry by default (or let us turn it off), pin to an exact version, and keep credentials out of any file it writes. A tool that falls short can still be used for a one-off check against a developer instance, but not as part of a documented workflow.

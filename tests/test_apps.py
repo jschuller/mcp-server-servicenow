@@ -119,3 +119,11 @@ class TestViewSafety:
         handler = SCRIPT[start : SCRIPT.index("\n  });", start)]
         assert SCRIPT.count('"ui/request-display-mode"') == 1
         assert '"ui/request-display-mode"' in handler
+
+    def test_sends_nothing_before_it_is_initialized(self) -> None:
+        # Size reports wait for ui/notifications/initialized: a host may drop
+        # anything that arrives earlier.
+        report = SCRIPT[SCRIPT.index("function reportSize()") :]
+        assert report.split("\n", 2)[1].strip() == "if (!initialized) return;"
+        start = SCRIPT.index('notify("ui/notifications/initialized");')
+        assert SCRIPT.index("initialized = true;", start) > start

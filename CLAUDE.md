@@ -9,6 +9,9 @@ or an internal URL in code, docs, commits or PRs. Releases: `RELEASING.md`; test
   they take a query or body; views load nothing external and call no tools. `tests/test_directory_compliance.py`,
   `test_annotations.py` and `test_apps.py` enforce what code can check; update the page's rows and date when a rule or
   status changes, and re-read its sources before a release.
+- **MCP App views and dev tools** (`docs/mcp-apps.md`): views are read-only, self-contained and test as that page's
+  "Testing a view" says; a development tool joins a documented workflow only if it works locally without an account,
+  cloud session or default telemetry, pins its version and keeps credentials out of its files.
 - **MLflow** (`~/src/homelab-governance/MLFLOW_STANDARD.md`): writes evaluation runs to `mcp-servicenow-evals`, one run per
   `claude plugin eval` results folder, with `scripts/log_evals_to_mlflow.py` and the `homelab-service` login through
   `with-secrets` (launch line in `RELEASING.md`, "Behaviour evals"); checked by
