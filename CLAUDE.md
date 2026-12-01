@@ -12,6 +12,10 @@ or an internal URL in code, docs, commits or PRs. Releases: `RELEASING.md`; test
 - **MCP App views and dev tools** (`docs/mcp-apps.md`): views are read-only, self-contained and test as that page's
   "Testing a view" says; a development tool joins a documented workflow only if it works locally without an account,
   cloud session or default telemetry, pins its version and keeps credentials out of its files.
+- **Studying another tool before building our own** (`docs/studying-tools.md`, after REA): read what ships, keep a
+  findings ledger (verified / likely / inferred, with evidence and unknowns), have a skeptic re-check what matters, take
+  ideas never code, report a tool's security problems to its maintainers before our public docs carry details, and
+  discuss the design before building.
 - **MLflow** (`~/src/homelab-governance/MLFLOW_STANDARD.md`): writes evaluation runs to `mcp-servicenow-evals`, one run per
   `claude plugin eval` results folder, with `scripts/log_evals_to_mlflow.py` and the `homelab-service` login through
   `with-secrets` (launch line in `RELEASING.md`, "Behaviour evals"); checked by

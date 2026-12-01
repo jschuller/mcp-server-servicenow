@@ -27,7 +27,14 @@
   host under a deny-all content security policy, in every layout, with hostile record text and a
   check of the messages it sends; development tools must work locally without an account, cloud
   session or default telemetry. The page also says what a third-party inspector (MCPJam)
-  connects to before you use it with an instance.
+  connects to before you use it with an instance, from a study of MCPJam 3.26.1's published
+  package (cloud session required, config and tool lists stored in its cloud when signed in, chat
+  transcripts stored, telemetry on by default and what `DO_NOT_TRACK=1` does and doesn't stop).
+- **[How we study a tool before building our own](docs/studying-tools.md)**, after REA (Reverse
+  Engineer Anything): evidence-backed findings with confidence and unknowns, a skeptic pass, ideas
+  never code, security findings to the tool's maintainers first, and a design discussed before
+  it's built. Local tools we build bind 127.0.0.1 behind a token, keep credentials out of pages,
+  URLs and logs, and act on a view's requests only after a click.
 - **[Directory compliance](docs/directory-compliance.md)**: each rule of Anthropic's Software
   Directory Policy, connector review criteria, plugin pre-submission checklist and MCP Apps
   guidelines, with this repository's status. `tests/test_directory_compliance.py` enforces the

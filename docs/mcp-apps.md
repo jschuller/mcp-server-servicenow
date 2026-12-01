@@ -24,14 +24,16 @@ Writes stay with the write tools and your client's approval prompt. A form that 
 
 **In Claude.** Claude on the web and in Claude Desktop, and VS Code with GitHub Copilot, render MCP Apps; support varies by client and version, so check your client's notes. Claude Code in a terminal shows the text result. Add the server as usual ([client setup](clients.md)), use a release that lists MCP Apps in the [changelog](../CHANGELOG.md), and ask for a list of records, such as *"List the active incidents with their priority and state."* This is the check that counts before a release.
 
-**In a third-party inspector.** Inspectors such as [MCPJam Inspector](https://github.com/MCPJam/inspector) also render views, but read what they connect to first. MCPJam 3.26.1, checked on 2026-12-01:
+**In a third-party inspector.** Inspectors such as [MCPJam Inspector](https://github.com/MCPJam/inspector) also render views. We studied MCPJam 3.26.1's published package on 2026-12-01 ([how we study a tool](studying-tools.md)); what it does with your data:
 
-- runs on your machine, yet its web page will not open without a session from MCPJam's cloud (a guest session or an MCPJam account);
-- sends error reports and usage analytics by default;
-- installs about 760 npm packages;
-- has features that save servers to its cloud and chat with models through its backend, and we have not verified what it syncs.
+- **It needs MCPJam's cloud to open.** Its local page will not start without a session from MCPJam's backend, and even a guest gets a project there.
+- **Tools-tab calls stay local.** Calling a tool from its Tools tab sends neither the arguments nor the result to MCPJam; its analytics record only that a tool ran.
+- **Signed in, your server config is stored in its cloud,** environment values included (MCPJam says encrypted, which we can't check), and each connection uploads the server's tool list and schemas.
+- **Its chat stores transcripts in its cloud,** tool results included, even with your own model key. With this server, that would be ServiceNow records.
+- **Telemetry is on by default.** `DO_NOT_TRACK=1` in the shell that starts it turns off its analytics and error reporting, but not the cloud session, config storage, tool-list uploads or chat storage.
+- **Its local page can expose the config's secrets** to other software on the same machine.
 
-If you use it, use a developer instance and a read-only identity, never a production instance or a password you can't rotate, keep the config file out of any repository, and leave its chat alone.
+So: use a developer instance with a read-only identity and a password you can rotate, start it with `DO_NOT_TRACK=1`, stay in the Tools tab as a guest, don't use its chat, keep the config file out of any repository, and don't run it on a shared machine.
 
 ## Our standard for views
 
@@ -58,3 +60,10 @@ Before a view ships, render it from a real tool result in a host, not only in un
 ## Tools we use to build this
 
 Development and test tools run locally first. Before we adopt one, it must work without an account or a cloud session for local use, send no telemetry by default (or let us turn it off), pin to an exact version, and keep credentials out of any file it writes. A tool that falls short can still be used for a one-off check against a developer instance, but not as part of a documented workflow.
+
+A local tool we build ourselves, such as a preview server, also:
+
+- binds `127.0.0.1` only, behind a random token passed in the URL fragment and removed from the address bar once read, and checks the `Host` and `Origin` headers on every request, its pages included;
+- never puts a credential in a page, a URL, a command line or a log, and gives a process it starts only the variables that process needs, not the whole environment;
+- shows any action a view asks for (a tool call, a chat message, a link) and runs it only after a click, refusing writes unless started to allow them;
+- sends nothing anywhere but the server it was pointed at.
