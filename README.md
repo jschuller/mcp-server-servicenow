@@ -1,4 +1,4 @@
-<!-- mcp-server: servicenow | tools: 20 | resources: 5 | skills: 4 | transport: stdio,streamable-http | auth: basic,oauth,api_key | framework: fastmcp-4.1 -->
+<!-- mcp-server: servicenow | tools: 20 | resources: 5 | apps: 1 | skills: 4 | transport: stdio,streamable-http | auth: basic,oauth,api_key | framework: fastmcp-4.1 -->
 <!-- mcp-name: io.github.jschuller/mcp-server-servicenow -->
 
 <p align="center">
@@ -170,6 +170,8 @@ Everything else: run `--check` ([above](#4-check-it-works)), then [TROUBLESHOOTI
 | Update sets | `list_update_sets` `get_update_set` `create_update_set` `set_current_update_set` `list_update_set_changes` |
 
 **Resources:** table schemas, instance info, the current update set, the CMDB class hierarchy and an encoded-query reference — read without a tool call.
+
+**Interactive table:** in clients that support [MCP Apps](https://github.com/jschuller/mcp-server-servicenow/blob/main/docs/mcp-apps.md), such as Claude and MCPJam, `list_records` also shows its rows as a table you can filter and sort. Other clients get the same result as before.
 
 **Skills:** four guided workflows for the Now Platform, served over MCP as `skill://` resources so every client gets them with no plugin:
 - `exploring-tables`: schemas, choice lists, a record's history, what touches a table or field, the encoded-query reference;

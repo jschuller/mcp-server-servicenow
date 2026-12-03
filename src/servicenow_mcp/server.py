@@ -95,6 +95,13 @@ def render_instructions(namespace: str | None = None, *, skills: bool = True) ->
 
 SERVER_INSTRUCTIONS = render_instructions()
 
+# The most a tool result may serialize to. A result carries its data twice (the
+# JSON text and structuredContent), so the text a model reads stays under about
+# 80 KB: inside Claude's ~150,000-character limit per result on claude.ai and
+# Desktop and near Claude Code's 25,000-token default (MAX_MCP_OUTPUT_TOKENS).
+# List tools cut to this keep their shape and say truncated / next_offset.
+MAX_RESPONSE_BYTES = 160_000
+
 mcp = FastMCP("servicenow-mcp", version=__version__, instructions=SERVER_INSTRUCTIONS)
 # The first middleware added is the outermost. Audit wraps everything so policy
 # denials and truncated responses are recorded; policy runs before the tool,
@@ -106,7 +113,9 @@ mcp.add_middleware(PolicyMiddleware())
 mcp.add_middleware(ReadOnlyIdentityMiddleware())
 mcp.add_middleware(
     StructuredResponseLimiter(
-        list_keys=LIST_KEYS, max_size=500_000, truncation_suffix=TRUNCATION_SUFFIX
+        list_keys=LIST_KEYS,
+        max_size=MAX_RESPONSE_BYTES,
+        truncation_suffix=TRUNCATION_SUFFIX,
     )
 )
 

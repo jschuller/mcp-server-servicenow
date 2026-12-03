@@ -27,7 +27,9 @@ from servicenow_mcp.utils.http import build_url, parse_json_response, result_row
 logger = logging.getLogger(__name__)
 
 
-@mcp.tool(tags={"read", "cmdb"}, annotations=annotations.READ)
+@mcp.tool(
+    tags={"read", "cmdb"}, annotations=annotations.read("List configuration items")
+)
 def list_ci(
     class_name: Annotated[
         str,
@@ -49,7 +51,7 @@ def list_ci(
     response_format: ResponseFormat = "detailed",
     display_value: DisplayValue = "false",
 ) -> CIList:
-    """List CMDB configuration items with optional class and query filtering"""
+    """List CMDB configuration items through the ServiceNow Table API (/api/now/table), with an optional class and encoded query"""
     config = get_config()
 
     url = build_url(config.api_url, "table", class_name)
@@ -80,7 +82,9 @@ def list_ci(
     return payload
 
 
-@mcp.tool(tags={"read", "cmdb"}, annotations=annotations.READ)
+@mcp.tool(
+    tags={"read", "cmdb"}, annotations=annotations.read("Get a configuration item")
+)
 def get_ci(
     sys_id: Annotated[str, Field(description="The sys_id of the CI")],
     class_name: Annotated[str, Field(description="CMDB class name")] = "cmdb_ci",
@@ -96,7 +100,10 @@ def get_ci(
     return data.get("result", {})
 
 
-@mcp.tool(tags={"write", "cmdb"}, annotations=annotations.CREATE)
+@mcp.tool(
+    tags={"write", "cmdb"},
+    annotations=annotations.create("Create a configuration item"),
+)
 def create_ci(
     data: Annotated[
         Dict[str, Any],
@@ -104,7 +111,7 @@ def create_ci(
     ],
     class_name: Annotated[str, Field(description="CMDB class name")] = "cmdb_ci",
 ) -> Dict[str, Any]:
-    """Create a new CMDB configuration item"""
+    """Create a new CMDB configuration item through the ServiceNow Table API (/api/now/table)"""
     config = get_config()
 
     url = build_url(config.api_url, "table", class_name)
@@ -114,13 +121,16 @@ def create_ci(
     return {"sys_id": result.get("sys_id"), "record": result}
 
 
-@mcp.tool(tags={"write", "cmdb"}, annotations=annotations.UPDATE)
+@mcp.tool(
+    tags={"write", "cmdb"},
+    annotations=annotations.update("Update a configuration item"),
+)
 def update_ci(
     sys_id: Annotated[str, Field(description="The sys_id of the CI to update")],
     data: Annotated[Dict[str, Any], Field(description="CI attributes to update")],
     class_name: Annotated[str, Field(description="CMDB class name")] = "cmdb_ci",
 ) -> Dict[str, Any]:
-    """Update a CMDB configuration item"""
+    """Update a CMDB configuration item through the ServiceNow Table API (/api/now/table)"""
     config = get_config()
 
     url = build_url(config.api_url, "table", class_name, sys_id)
@@ -130,7 +140,7 @@ def update_ci(
     return {"sys_id": result.get("sys_id"), "record": result}
 
 
-@mcp.tool(tags={"read", "cmdb"}, annotations=annotations.READ)
+@mcp.tool(tags={"read", "cmdb"}, annotations=annotations.read("Get CI relationships"))
 def get_ci_relationships(
     sys_id: Annotated[str, Field(description="The sys_id of the CI")],
     relation_type: Annotated[

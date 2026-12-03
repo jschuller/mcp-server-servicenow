@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 CURRENT_UPDATE_SET_PREF_QUERY = "name=sys_update_set^user=javascript:gs.getUserID()"
 
 
-@mcp.tool(tags={"read", "updateset"}, annotations=annotations.READ)
+@mcp.tool(tags={"read", "updateset"}, annotations=annotations.read("List update sets"))
 def list_update_sets(
     query: Annotated[
         Optional[str],
@@ -43,7 +43,7 @@ def list_update_sets(
         int, Field(ge=1, le=100, description="Maximum number of update sets to return")
     ] = 20,
 ) -> UpdateSetList:
-    """List update sets with optional state and query filtering"""
+    """List update sets (sys_update_set) through the ServiceNow Table API (/api/now/table), with an optional state and encoded query"""
     config = get_config()
 
     url = build_url(config.api_url, "table", "sys_update_set")
@@ -67,7 +67,7 @@ def list_update_sets(
     return {"count": len(result), "update_sets": result}
 
 
-@mcp.tool(tags={"read", "updateset"}, annotations=annotations.READ)
+@mcp.tool(tags={"read", "updateset"}, annotations=annotations.read("Get an update set"))
 def get_update_set(
     sys_id: Annotated[str, Field(description="The sys_id of the update set")],
 ) -> Dict[str, Any]:
@@ -80,7 +80,9 @@ def get_update_set(
     return data.get("result", {})
 
 
-@mcp.tool(tags={"write", "updateset"}, annotations=annotations.CREATE)
+@mcp.tool(
+    tags={"write", "updateset"}, annotations=annotations.create("Create an update set")
+)
 def create_update_set(
     name: Annotated[str, Field(description="Name of the update set")],
     description: Annotated[
@@ -110,7 +112,10 @@ def create_update_set(
     }
 
 
-@mcp.tool(tags={"write", "updateset"}, annotations=annotations.SET_PREF)
+@mcp.tool(
+    tags={"write", "updateset"},
+    annotations=annotations.set_pref("Set the current update set"),
+)
 def set_current_update_set(
     sys_id: Annotated[
         str, Field(description="The sys_id of the update set to make current")
@@ -168,7 +173,10 @@ def set_current_update_set(
     return f"Current update set changed to '{name}' ({sys_id})"
 
 
-@mcp.tool(tags={"read", "updateset"}, annotations=annotations.READ)
+@mcp.tool(
+    tags={"read", "updateset"},
+    annotations=annotations.read("List an update set's changes"),
+)
 def list_update_set_changes(
     update_set_sys_id: Annotated[
         str, Field(description="The sys_id of the update set")

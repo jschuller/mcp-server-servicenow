@@ -1,8 +1,8 @@
 # Tools, resources and skills
 
-20 tools, 5 resources and 4 Agent Skills. The tables below are written for people; [What the model sees](#what-the-model-sees-generated) at the end is generated from the server: the tool descriptions, parameter names and types a client actually receives (the full schemas are in [contract.json](contract.json)). Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so your client decides which calls need your approval. `--read-only` hides the 7 write tools, and so does an identity with `snc_read_only`.
+20 tools, 5 resources and 4 Agent Skills. The tables below are written for people; [What the model sees](#what-the-model-sees-generated) at the end is generated from the server: the tool descriptions, parameter names and types a client actually receives (the full schemas are in [contract.json](contract.json)). Every tool carries a `title` and MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so your client decides which calls need your approval: every write tool, creates included, is marked destructive ([directory compliance](directory-compliance.md)). `--read-only` hides the 7 write tools, and so does an identity with `snc_read_only`.
 
-The list tools (`list_records`, `list_ci`, `get_ci_relationships`, `get_system_properties`, `list_update_sets`, `list_update_set_changes`, `get_table_schema`, `find_references`) publish an `outputSchema` and return `structuredContent` next to the same JSON as text. A result over the 500 KB limit keeps that shape: it holds the first rows that fit and says `"truncated": true`, plus `next_offset` for the tools that take `offset`. Other tools are cut to text at the limit.
+The list tools (`list_records`, `list_ci`, `get_ci_relationships`, `get_system_properties`, `list_update_sets`, `list_update_set_changes`, `get_table_schema`, `find_references`) publish an `outputSchema` and return `structuredContent` next to the same JSON as text. A result over the 160 KB limit (`MAX_RESPONSE_BYTES`: the JSON text and `structuredContent` together, so about 80 KB of text, within Claude's per-result limits) keeps that shape: it holds the first rows that fit and says `"truncated": true`, plus `next_offset` for the tools that take `offset`. Other tools are cut to text at the limit.
 
 ## Tools
 
@@ -83,6 +83,12 @@ Read-only context a client can fetch without a tool call.
 | `servicenow://cmdb/classes` | CMDB CI class hierarchy (names, labels, parent classes) |
 | `servicenow://help/query-syntax` | Encoded query operators, including date ranges (the same file as `skill://exploring-tables/references/query-syntax.md`, so not served with `SERVICENOW_SKILLS=off`) |
 
+### MCP App views
+
+| Resource URI | Used by | Description |
+|-------------|---------|-------------|
+| `ui://servicenow/record-table.html` | `list_records` | The rows as a table, in clients that support [MCP Apps](mcp-apps.md): a summary card in the conversation, the full table with a filter and sortable columns in the side panel or full screen. Read-only: it loads nothing from outside itself and calls no tools. Served with skills on or off |
+
 ## Skills (served over MCP)
 
 Four [Agent Skills](https://agentskills.io) for the Now Platform — guided, multi-step workflows that chain the tools above — ship inside the package and are served over MCP as resources, in the URI shape the MCP Skills Over MCP working group standardised in [SEP-2640](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2640). Every install gets them, on every client, with no plugin.
@@ -125,28 +131,28 @@ Read from the server itself with the default settings (skills on, write tools se
 
 | Tool | Kind | Parameters (**required**) | Structured output | Description the model reads |
 |---|---|---|---|---|
-| `aggregate_records` | read | **table_name**: string · count: boolean = true · avg_fields: string · min_fields: string · max_fields: string · sum_fields: string · group_by: string · query: string · having: string · display_value: "false" \| "true" \| "all" = "false" | no | Aggregate records using COUNT, AVG, MIN, MAX, SUM with optional GROUP BY via the Stats API. If the Stats API is refused (401) while list_records works, count with list_records instead: the same query, fields="sys_id", limit=1000, paging with offset. |
-| `create_ci` | write | **data**: object · class_name: string = "cmdb_ci" | no | Create a new CMDB configuration item |
-| `create_record` | write | **table_name**: string · **data**: object | no | Create a new record in any ServiceNow table |
-| `create_update_set` | write | **name**: string · description: string · parent: string | no | Create a new update set for tracking customizations |
+| `aggregate_records` | read | **table_name**: string · count: boolean = true · avg_fields: string · min_fields: string · max_fields: string · sum_fields: string · group_by: string · query: string · having: string · display_value: "false" \| "true" \| "all" = "false" | no | Aggregate records using COUNT, AVG, MIN, MAX, SUM with optional GROUP BY through the ServiceNow Aggregate API (/api/now/stats). If the Stats API is refused (401) while list_records works, count with list_records instead: the same query, fields="sys_id", limit=1000, paging with offset. |
+| `create_ci` | write, destructive | **data**: object · class_name: string = "cmdb_ci" | no | Create a new CMDB configuration item through the ServiceNow Table API (/api/now/table) |
+| `create_record` | write, destructive | **table_name**: string · **data**: object | no | Create a new record in any ServiceNow table through the ServiceNow Table API (/api/now/table) |
+| `create_update_set` | write, destructive | **name**: string · description: string · parent: string | no | Create a new update set for tracking customizations |
 | `delete_record` | write, destructive | **table_name**: string · **sys_id**: string | no | Delete a record from a ServiceNow table by sys_id |
 | `find_references` | read | **table_name**: string · field_name: string · limit: integer = 50 | yes | Where-used for a table or one of its fields: the business rules, client scripts, UI policies, ACLs, script includes and reference fields that touch it. Returns names, sys_ids and flags only, never script, condition or ACL bodies. Script matches (script includes; business rules and client scripts in field mode) are text matches, so expect false positives. Only this exact table is matched: run it again for a parent table (get_table_schema's hierarchy) to find rules and ACLs defined there. A source this identity can't read (403, or a 401 from an access policy that leaves its table out) is listed in not_assessable (under OAuth each such source costs one token refresh). Under basic auth the first 401 is an error (a refused password looks the same), and so is a refused OAuth secret; rows hidden by an ACL are simply missing. complete=false means the source hit the limit. |
 | `get_ci` | read | **sys_id**: string · class_name: string = "cmdb_ci" · display_value: "false" \| "true" \| "all" = "false" | no | Get a single CMDB configuration item by sys_id |
 | `get_ci_relationships` | read | **sys_id**: string · relation_type: string · limit: integer = 100 · offset: integer = 0 | yes | Get relationships for a CMDB configuration item (parent and child) |
 | `get_current_user` | read | fields: string | no | Get the authenticated user's identity and directly assigned, active roles |
 | `get_record` | read | **table_name**: string · **sys_id**: string · fields: string · display_value: "false" \| "true" \| "all" = "false" | no | Get a single record from a ServiceNow table by sys_id. If this is refused (401) while list_records works, call list_records with query="sys_id=<sys_id>" and limit=1 instead. |
-| `get_system_properties` | read | query: string · limit: integer = 20 | yes | Query ServiceNow system properties |
+| `get_system_properties` | read | query: string · limit: integer = 20 | yes | Query ServiceNow system properties (sys_properties) through the ServiceNow Table API (/api/now/table); query is an encoded query |
 | `get_table_schema` | read | **table_name**: string · limit: integer = 200 · include_inherited: boolean = true | yes | Get the data dictionary (field definitions) for a ServiceNow table, including inherited fields |
 | `get_update_set` | read | **sys_id**: string | no | Get details of a specific update set by sys_id |
-| `list_ci` | read | class_name: string = "cmdb_ci" · query: string · fields: string · limit: integer = 20 · offset: integer = 0 · response_format: "concise" \| "detailed" = "detailed" · display_value: "false" \| "true" \| "all" = "false" | yes | List CMDB configuration items with optional class and query filtering |
-| `list_records` | read | **table_name**: string · query: string · fields: string · limit: integer = 20 · offset: integer = 0 · order_by: string · response_format: "concise" \| "detailed" = "detailed" · display_value: "false" \| "true" \| "all" = "false" | yes | List records from any ServiceNow table with optional filtering, field selection, and pagination |
+| `list_ci` | read | class_name: string = "cmdb_ci" · query: string · fields: string · limit: integer = 20 · offset: integer = 0 · response_format: "concise" \| "detailed" = "detailed" · display_value: "false" \| "true" \| "all" = "false" | yes | List CMDB configuration items through the ServiceNow Table API (/api/now/table), with an optional class and encoded query |
+| `list_records` | read | **table_name**: string · query: string · fields: string · limit: integer = 20 · offset: integer = 0 · order_by: string · response_format: "concise" \| "detailed" = "detailed" · display_value: "false" \| "true" \| "all" = "false" | yes | List records from any ServiceNow table through the ServiceNow Table API (/api/now/table), with an optional encoded query, field selection and pagination |
 | `list_update_set_changes` | read | **update_set_sys_id**: string · limit: integer = 50 | yes | List all customer updates (changes) within an update set |
-| `list_update_sets` | read | query: string · state: string · limit: integer = 20 | yes | List update sets with optional state and query filtering |
-| `set_current_update_set` | write | **sys_id**: string | no | Set an update set as the current active update set |
-| `update_ci` | write, destructive | **sys_id**: string · **data**: object · class_name: string = "cmdb_ci" | no | Update a CMDB configuration item |
-| `update_record` | write, destructive | **table_name**: string · **sys_id**: string · **data**: object | no | Update an existing record in a ServiceNow table |
+| `list_update_sets` | read | query: string · state: string · limit: integer = 20 | yes | List update sets (sys_update_set) through the ServiceNow Table API (/api/now/table), with an optional state and encoded query |
+| `set_current_update_set` | write, destructive | **sys_id**: string | no | Set an update set as the current active update set |
+| `update_ci` | write, destructive | **sys_id**: string · **data**: object · class_name: string = "cmdb_ci" | no | Update a CMDB configuration item through the ServiceNow Table API (/api/now/table) |
+| `update_record` | write, destructive | **table_name**: string · **sys_id**: string · **data**: object | no | Update an existing record in a ServiceNow table through the ServiceNow Table API (/api/now/table) |
 
-- **Resources:** `servicenow://cmdb/classes`, `servicenow://help/query-syntax`, `servicenow://instance`, `servicenow://update-set/current`; and 15 skill files for 4 skills (`analyzing-access`, `exploring-tables`, `reviewing-update-sets`, `servicenow-cmdb`).
+- **Resources:** `servicenow://cmdb/classes`, `servicenow://help/query-syntax`, `servicenow://instance`, `servicenow://update-set/current`, `ui://servicenow/record-table.html`; and 15 skill files for 4 skills (`analyzing-access`, `exploring-tables`, `reviewing-update-sets`, `servicenow-cmdb`).
 - **Resource templates:** `servicenow://schema/{table_name}`.
 - **Prompts:** none.
 - **Server instructions:** 1572 characters (the text is in contract.json).
