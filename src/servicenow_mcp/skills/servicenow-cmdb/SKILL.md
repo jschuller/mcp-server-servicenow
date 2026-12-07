@@ -1,27 +1,28 @@
 ---
 name: servicenow-cmdb
-description: "Auditing the CMDB as a data model: CI class hierarchy, raw relationships, CMDB health scorecards, data quality (duplicates, orphans, staleness, missing fields) and CSDM 5 conformance. Use when the user mentions CMDB health, CMDB audit, data quality, duplicates, orphaned or stale CIs, CI classes, relationships in cmdb_rel_ci, CSDM, service taxonomy, Data Foundations, compliance scores, or 'how clean is our CMDB'."
+description: "Auditing the CMDB as a data model: CI class hierarchy, raw relationships, CMDB health scorecards, data quality (duplicates, orphans, staleness, missing fields), governance coverage (principal classes, life cycle, certification and attestation policies, CI ownership) and CSDM 5 conformance. Use when the user mentions CMDB health, CMDB audit, CMDB governance, data quality, duplicates, orphaned or stale CIs, CI classes, principal classes, Data Manager policies, CI ownership, relationships in cmdb_rel_ci, CSDM, service taxonomy, Data Foundations, compliance scores, or 'how clean is our CMDB'."
 license: MIT
 metadata:
   author: jschuller
-  version: "2.1.0"
+  version: "2.2.0"
   io.github.jschuller/servicenow-roles: "cmdb_read sn_cmdb_user itil snc_read_only"
-  io.github.jschuller/servicenow-tables: "cmdb_ci cmdb_rel_ci sys_db_object service_offering cmdb_health_scorecard cmdb_health_result cmdb_health_metric cmdb_health_staleness_rule cmdb_health_orphan_rule sn_getwell_csdm_score reconcile_duplicate_task cmn_location cmdb_model alm_hardware"
+  io.github.jschuller/servicenow-tables: "cmdb_ci cmdb_rel_ci sys_db_object service_offering cmdb_health_scorecard cmdb_health_result cmdb_health_metric cmdb_health_metric_status cmdb_health_staleness_rule cmdb_health_orphan_rule cmdb_class_info cmdb_data_management_policy_runtime_attributes cmdb_policy_type cmdb_retirement_custom_definitions sn_getwell_csdm_score reconcile_duplicate_task cmn_location cmdb_model alm_hardware"
 
 ---
 
 # ServiceNow CMDB Data Foundations
 
-Audit the CMDB as a data model: explore CI classes, read raw relationships, assess CMDB health, investigate data quality, review the CSDM service taxonomy, and score CSDM conformance by stage. This is platform data work, read-only.
+Audit the CMDB as a data model: explore CI classes, read raw relationships, assess CMDB health, investigate data quality, check governance coverage, review the CSDM service taxonomy, and score CSDM conformance by stage. This is platform data work, read-only.
 
-For conversational CI search, service topology and change impact, ServiceNow ships its own CMDB MCP server (with Otto for CMDB). It has no health, staleness, duplicate or CSDM conformance tools; that is what this skill covers. See `references/cmdb-tables.md` for CI classes, health KPIs, CSDM mappings and encoded query syntax, and `references/csdm5.md` for CSDM 5 stages and the conformance scores.
+For conversational CI search, service topology and change impact, ServiceNow ships its own CMDB MCP server (with Otto for CMDB). Its six tools (search, similar classes, create CI, impacted items, topology, data model) include no health, staleness, duplicate, governance or CSDM conformance tool; that is what this skill covers. Otto for CMDB also has governance agents, but they run in the Now Assist panel, not over MCP, and need Now Assist; workflow 7 reads the same tables on any instance. See `references/cmdb-tables.md` for CI classes, health KPIs, CSDM mappings and encoded query syntax, and `references/csdm5.md` for CSDM 5 stages and the conformance scores.
 
 ## Tables and roles
 
 | Tables | Readable with |
 |--------|---------------|
 | `cmdb_ci` and most CI classes, `cmdb_rel_ci`, `service_offering`, `sn_getwell_csdm_score` | `cmdb_read` ("CMDB reader"); `itil` contains it. `snc_read_only` alone gets 403 on `cmdb_ci` and the scores |
-| `cmdb_health_scorecard`, `cmdb_health_result`, `cmdb_health_metric`, the health rules | `sn_cmdb_user` (CMDB Workspace, read-only) or `itil`; `cmdb_read` alone is not enough |
+| `cmdb_health_scorecard`, `cmdb_health_result`, `cmdb_health_metric`, `cmdb_health_metric_status`, the health rules | `sn_cmdb_user` (CMDB Workspace, read-only) or `itil`; `cmdb_read` alone is not enough |
+| `cmdb_class_info`, `cmdb_data_management_policy_runtime_attributes`, `cmdb_policy_type`, `cmdb_retirement_custom_definitions` (governance coverage) | `itil` + `snc_read_only` |
 | Service classes such as `cmdb_ci_service_business` and `cmdb_ci_service_technical` | Often a service or CMDB role beyond `itil`: expect 403 |
 | `sys_db_object` (class hierarchy) | `itil` and many other roles; `servicenow://cmdb/classes` reads it for you |
 | `cmn_location`, `cmdb_model`, `alm_hardware` | `itil` |
@@ -107,6 +108,8 @@ Query the CMDB Health Dashboard tables for data quality KPIs. Uses a validation 
 - [ ] (Optional) Re-assess after fixes
 ```
 
+**Score direction.** A CMDB Health `score` is the percentage of CIs that *fail* the metric (`failed` / `total` × 100), so higher is worse: a Duplicate score of 11 means 11% of CIs are duplicates. Report health as 100 − score, and say which one you show. Relationship metrics don't always follow the formula: give their `failed` and `total` instead. The CSDM scores in workflow 6 run the other way (100 is complete).
+
 1. Latest scores (the newest rows are current; older rows are kept as history):
    ```
    list_records(table_name="cmdb_health_scorecard", limit=20, order_by="-sys_created_on")
@@ -124,8 +127,11 @@ Query the CMDB Health Dashboard tables for data quality KPIs. Uses a validation 
    list_records(table_name="cmdb_health_staleness_rule", fields="applies_to,duration", limit=50)
    list_records(table_name="cmdb_health_orphan_rule", limit=50)
    ```
-   `cmdb_health_metric_status` shows whether each KPI's last run completed, hit its failure limit or timed out; `cmdb_health_config` holds the inclusion rules (which classes are scored).
-5. Summarize: overall and per-KPI scores, the weakest classes, and missing rules (a class with no staleness or orphan rule is not scored for it).
+   `cmdb_health_metric_status` shows whether each KPI's last run completed, hit its failure limit or timed out; `cmdb_health_config` holds the inclusion rules (which classes are scored). Read it before trusting a score: a metric whose status is not `COMPLETE` has no score for that cycle, and one that reached its failure threshold (Max Failures) shows 0 in the summaries, which looks perfect but means the opposite:
+   ```
+   list_records(table_name="cmdb_health_metric_status", fields="metric,status", limit=100)
+   ```
+5. Summarize: overall and per-KPI health (100 − score), the weakest classes (the highest scores), and missing rules (a class with no staleness or orphan rule is not scored for it).
 6. Recommend specific remediation actions for each weak KPI.
 7. After remediation, re-query the scores to verify improvement. Scores change only when the CMDB Health jobs run again, so say when that is.
 
@@ -287,6 +293,44 @@ Score how far the instance has adopted CSDM, using the scores ServiceNow's CSDM 
    ```
 4. Report stage by stage, starting with Foundation: how many metrics are complete, which are not, and with what counts. A stage is only worth building on when the one before it is in good shape.
 5. If the table is empty, the daily "CSDM Get Well Metric Collection" job has not run yet. If it returns 403, say the scores are not readable with this identity.
+
+### 7. Governance Coverage
+
+Check whether the classes that matter are governed: which classes are principal, whether a published policy removes stale CIs and has people confirm the data, and whether CIs have an owning group. These are the checks Otto for CMDB's governance agents make; here they are read directly, so they work on instances without Now Assist. Report what exists and what is missing; change nothing.
+
+**Progress checklist:**
+```
+- [ ] List the principal classes (the scope)
+- [ ] Published life cycle policies per class
+- [ ] Published certification and attestation policies per class
+- [ ] Active retirement definitions (the fallback)
+- [ ] Ownership coverage per class
+- [ ] Report coverage per class, gaps first
+```
+
+1. **Principal classes**, the classes the organisation chose to govern first. The flag is not inherited: a child class is principal only when its own row says so.
+   ```
+   list_records(table_name="cmdb_class_info", query="principal_class=true", fields="class", limit=500)
+   ```
+   None set is common: a base system has no principal classes. Then scope by the classes with the most active CIs (workflow 4, step 1) and say so.
+2. **Published policies.** A CMDB Data Manager policy runs only once it is published; its status lives in the runtime attributes:
+   ```
+   list_records(table_name="cmdb_data_management_policy_runtime_attributes", query="status=Published^policy.cmdb_policy_type.nameINRetire,Archive,Delete,Certification,Attestation", fields="policy.name,policy.table,policy.cmdb_policy_type.name", limit=500)
+   ```
+   Match the type names exactly, as here. The base system publishes "Dependent CI" Retire, Archive and Deletion policies on `cmdb_ci` itself; a looser filter counts them as cover for every class. `list_records(table_name="cmdb_policy_type", fields="name")` lists the type names on the instance.
+3. A policy covers its `policy.table` and every class below it. For each class in scope, find the policies on the class or its closest parent with one (`sys_db_object.super_class` walks up, or `servicenow://cmdb/classes`). Report per class: Retire, Archive or Delete (life cycle), Certification, Attestation.
+4. **Retirement definitions**, the fallback when no life cycle policy is published:
+   ```
+   list_records(table_name="cmdb_retirement_custom_definitions", query="active=true", fields="table", limit=100)
+   ```
+   An active definition says what "retired" means for a class; without a published policy nothing applies it.
+5. **Ownership.** The share of recently updated CIs that have a managing group, per class:
+   ```
+   aggregate_records(table_name="cmdb_ci_server", query="sys_updated_onRELATIVEGT@dayofweek@ago@90")
+   aggregate_records(table_name="cmdb_ci_server", query="sys_updated_onRELATIVEGT@dayofweek@ago@90^managed_by_groupISNOTEMPTY")
+   ```
+   Repeat for each class in scope. Otto for CMDB's default bands are Poor below 40%, Average from 60% to 79% and Healthy from 80% (the docs leave 40-59% unnamed), over CIs updated in the last 90 days (property `sn_cmdb_gen_ai.health_ownership_evaluation_period`). Use the same bands and window so the two can be compared, and say which field you counted.
+6. **Report** one row per class: principal or not, life cycle policy, certification, attestation, ownership share. Gaps first. For each gap name the place to act (CMDB Data Manager for policies; **Manage principal classes** on the Data Foundations advisor dashboard in CMDB success advisor for principal classes) and leave the change to a person.
 
 ## Tips
 

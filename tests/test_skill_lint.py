@@ -561,6 +561,26 @@ def test_credential_like_text_warns(tmp_path: Path, secret: str) -> None:
     assert any("credential" in m for m in messages(lint_skills([skill]), "warning"))
 
 
+def test_long_snake_case_table_names_are_not_credentials(tmp_path: Path) -> None:
+    notes = "Read `cmdb_data_management_policy_runtime_attributes` for the status.\n"
+    skill = make_skill(tmp_path, {"SKILL.md": GOOD, "references/notes.md": notes})
+    assert not any("credential" in m for m in messages(lint_skills([skill]), "warning"))
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        "0123456789abcdef0123456789abcdef01234567",  # hex, no underscores
+        "abc_DEF_ghi_JKL_mno_PQR_stu_VWX_yz0_12345",  # mixed case
+    ],
+)
+def test_long_tokens_still_warn(tmp_path: Path, token: str) -> None:
+    skill = make_skill(
+        tmp_path, {"SKILL.md": GOOD, "references/notes.md": f"key {token}\n"}
+    )
+    assert any("credential" in m for m in messages(lint_skills([skill]), "warning"))
+
+
 def test_placeholders_are_not_credentials(tmp_path: Path) -> None:
     notes = "password: <your password>\nSee https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8facb05a602b55fcb32ccba9a868c895/markdown/x.md\n"
     skill = make_skill(tmp_path, {"SKILL.md": GOOD, "references/notes.md": notes})

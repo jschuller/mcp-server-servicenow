@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 ### Added
+- **`servicenow-cmdb` 2.2.0, workflow 7 "Governance coverage"**: principal classes, published
+  Retire, Archive, Delete, Certification and Attestation policies per class, active retirement
+  definitions, and the share of recently updated CIs with a managing group. These are the checks
+  Otto for CMDB's governance agents make, read from the tables directly, so they work without
+  Now Assist. Five tables added to the skill's declared tables.
 - **`docs/contract.json`**: the server's MCP contract as a client receives it (every tool's
   description, input and output schema, annotations and tags; the resources, resource templates
   and prompts; the server instructions), read offline with the default settings by
@@ -12,6 +17,16 @@
   hand-written tables above it stay as they are.
 - `tests/test_contract.py` fails when either drifts from the code; `scripts/contract.py --write`
   regenerates both.
+
+### Fixed
+- **`servicenow-cmdb`: CMDB Health score direction.** A `cmdb_health_scorecard` score is the
+  percentage of CIs that fail the metric, so higher is worse. The skill now says so, tells the model to
+  report 100 − score, and to read `cmdb_health_metric_status` first (a metric that reached its
+  failure threshold shows 0, which looks perfect). `references/cmdb-tables.md` described Required
+  and Audit as percent passing; corrected.
+- **Skill lint:** a lowercase snake_case name of 40 characters or more (a ServiceNow table such as
+  `cmdb_data_management_policy_runtime_attributes`) no longer warns as a possible token; hex and
+  base64 runs still do.
 
 ## [0.9.3] - 2026-10-28
 
