@@ -4,6 +4,7 @@
 
 - [CMDB Health KPIs](#cmdb-health-kpis)
 - [Health Tables](#health-tables)
+- [Governance Tables](#governance-tables)
 - [CSDM Core Classes](#csdm-core-classes)
 - [Common CI Base Classes](#common-ci-base-classes)
 - [Data Quality Checks](#data-quality-checks)
@@ -13,13 +14,15 @@
 
 ## CMDB Health KPIs
 
+Every metric's score is the percentage of CIs that fail it (`failed` / `total` × 100): higher is worse.
+
 | Category | KPI | Description |
 |----------|-----|-------------|
 | Correctness | Orphan CIs | CIs with no relationships (isolated nodes) |
 | Correctness | Staleness | CIs not updated by discovery within expected window |
 | Correctness | Duplicates | Multiple CIs representing the same physical/logical entity |
-| Completeness | Required fields | Percentage of CIs with all mandatory fields populated |
-| Compliance | Audit-based | CIs passing configured audit rules |
+| Completeness | Required fields | Percentage of CIs with a mandatory field not populated |
+| Compliance | Audit-based | Percentage of CIs failing the configured audit rules |
 | Relationships | Relationship health | CIs with valid, non-circular relationship chains |
 
 ## Health Tables
@@ -35,6 +38,17 @@ Installed with CMDB Health (`com.snc.cmdb`); see ServiceNow's [components instal
 | `cmdb_health_staleness_rule` | Per class: how long a CI may go without an update before it counts as stale |
 | `cmdb_health_orphan_rule` | Per class: when a CI counts as orphaned |
 | `cmdb_health_config` | Inclusion rules: which classes are scored |
+
+## Governance Tables
+
+| Table | Purpose |
+|-------|---------|
+| `cmdb_class_info` | Per class settings; `principal_class` marks a principal class (not inherited) |
+| `cmdb_data_management_policy` | CMDB Data Manager policies: `cmdb_policy_type` and the `table` they apply to |
+| `cmdb_data_management_policy_runtime_attributes` | Each policy's current `status` (a policy runs only when Published) |
+| `cmdb_policy_type` | Policy types: Retire, Archive, Delete, Certification, Attestation, and the "Dependent CI" types |
+| `cmdb_retirement_custom_definitions` | Retirement definitions per class (`table`, `active`) used by life cycle policies |
+| `cmdb_ci.managed_by_group` | The group that manages a CI: the ownership field Otto for CMDB checks |
 
 ## CSDM Core Classes
 
@@ -140,4 +154,9 @@ The fields behind workflow 4 in SKILL.md, and how ServiceNow's dashboards define
 - [Domain separation and CMDB Identification and Reconciliation](https://www.servicenow.com/docs/r/brazil/servicenow-platform/configuration-management-database-cmdb/domain-separation-identification-reconciliation.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/servicenow-platform/configuration-management-database-cmdb/domain-separation-identification-reconciliation.md)
 - [CMDB Health metrics](https://www.servicenow.com/docs/r/brazil/servicenow-platform/configuration-management-database-cmdb/r_CMDBHealthMetrics.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/servicenow-platform/configuration-management-database-cmdb/r_CMDBHealthMetrics.md)
 - [Aggregate API](https://www.servicenow.com/docs/r/brazil/api-reference/rest-apis/c_AggregateAPI.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/api-reference/rest-apis/c_AggregateAPI.md)
-- [CMDB MCP Server tools reference](https://www.servicenow.com/docs/r/brazil/servicenow-platform/now-assist-for-configuration-management-database-cmdb/na-cmdb-mcp-server-ref.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/servicenow-platform/now-assist-for-configuration-management-database-cmdb/na-cmdb-mcp-server-ref.md)
+- [CMDB MCP Server tools reference](https://www.servicenow.com/docs/r/brazil/servicenow-platform/now-assist-for-configuration-management-database-cmdb/na-cmdb-mcp-server-ref.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/47ad405f75bb/markdown/servicenow-platform/now-assist-for-configuration-management-database-cmdb/na-cmdb-mcp-server-ref.md)
+- [Components related to CMDB Data Manager](https://www.servicenow.com/docs/r/brazil/servicenow-platform/configuration-management-database-cmdb/components-cmdb-data-manager.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/servicenow-platform/configuration-management-database-cmdb/components-cmdb-data-manager.md)
+- [Principal Class](https://www.servicenow.com/docs/r/brazil/servicenow-platform/configuration-management-database-cmdb/principal-class-filter.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/47ad405f75bb/markdown/servicenow-platform/configuration-management-database-cmdb/principal-class-filter.md)
+- [View CMDB Health Dashboard](https://www.servicenow.com/docs/r/brazil/servicenow-platform/configuration-management-database-cmdb/c_MonitorCMDBHealth.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/servicenow-platform/configuration-management-database-cmdb/c_MonitorCMDBHealth.md)
+- [Getting advice from ServiceNow Otto on CMDB governance](https://www.servicenow.com/docs/r/brazil/servicenow-platform/now-assist-for-configuration-management-database-cmdb/na-cmdb-awf-governance.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/servicenow-platform/now-assist-for-configuration-management-database-cmdb/na-cmdb-awf-governance.md)
+- [Property settings for ServiceNow Otto for CMDB](https://www.servicenow.com/docs/r/brazil/servicenow-platform/now-assist-for-configuration-management-database-cmdb/na-data-fdn-properties.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/servicenow-platform/now-assist-for-configuration-management-database-cmdb/na-data-fdn-properties.md)

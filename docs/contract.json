@@ -1583,7 +1583,7 @@
     {
       "name": "servicenow-cmdb/SKILL.md",
       "uri": "skill://servicenow-cmdb/SKILL.md",
-      "description": "Auditing the CMDB as a data model: CI class hierarchy, raw relationships, CMDB health scorecards, data quality (duplicates, orphans, staleness, missing fields) and CSDM 5 conformance. Use when the user mentions CMDB health, CMDB audit, data quality, duplicates, orphaned or stale CIs, CI classes, relationships in cmdb_rel_ci, CSDM, service taxonomy, Data Foundations, compliance scores, or 'how clean is our CMDB'.",
+      "description": "Auditing the CMDB as a data model: CI class hierarchy, raw relationships, CMDB health scorecards, data quality (duplicates, orphans, staleness, missing fields), governance coverage (principal classes, life cycle, certification and attestation policies, CI ownership) and CSDM 5 conformance. Use when the user mentions CMDB health, CMDB audit, CMDB governance, data quality, duplicates, orphaned or stale CIs, CI classes, principal classes, Data Manager policies, CI ownership, relationships in cmdb_rel_ci, CSDM, service taxonomy, Data Foundations, compliance scores, or 'how clean is our CMDB'.",
       "mimeType": "text/markdown",
       "_meta": {
         "fastmcp": {

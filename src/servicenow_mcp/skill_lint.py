@@ -82,6 +82,19 @@ CREDENTIAL_RES = (
     re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{20,}"),
     re.compile(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{40,}={0,2}(?![A-Za-z0-9+/=_-])"),
 )
+# A long run in lowercase snake_case is a ServiceNow table or field name
+# (cmdb_data_management_policy_runtime_attributes), not a token: tokens are hex or base64.
+SNAKE_NAME_RE = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)+")
+
+
+def _looks_like_credential(line: str) -> bool:
+    return any(
+        not SNAKE_NAME_RE.fullmatch(m.group(0))
+        for rx in CREDENTIAL_RES
+        for m in rx.finditer(line)
+    )
+
+
 URL_RE = re.compile(r"https?://\S+")
 
 # ASCII digits only (uvx refuses others) and short enough for int().
@@ -1043,7 +1056,7 @@ def _check_text(skill: Path, path: Path, text: str, report: SkillReport) -> None
                 report.add("error", rel, n, f"link target does not exist: {target}")
     for n, line in enumerate(text.splitlines(), 1):
         stripped = URL_RE.sub("", line)
-        if any(rx.search(stripped) for rx in CREDENTIAL_RES):
+        if _looks_like_credential(stripped):
             report.add(
                 "warning",
                 rel,
