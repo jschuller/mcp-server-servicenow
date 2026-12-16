@@ -29,7 +29,7 @@ edit `uv.lock` to make it pass (`--frozen` keeps it as it is).
 
 | Tier | Flag | Cost | What it checks |
 |---|---|---|---|
-| Offline | none (always runs) | Free; no network, no instance, no credentials; under a minute | `lint` (ruff check and ruff format on src/, tests/, scripts/), `types` (mypy), `unit-tests` (pytest without tests/integration), `contract` (docs/contract.json and docs/tools.md match the server), `eval-mocks` (each plugin's `evals/mocks/*/_tools.json` is what `--eval-mocks` would write now), `app-stdio` (starts the real CLI over stdio against an unreachable `.invalid` instance, lists the tools and reads the server instructions), `result-size` (`get_table_schema(table_name="change_request")` against real dictionary fixtures must stay under 10,000 characters and still name `task_effective_number`) |
+| Offline | none (always runs) | Free; no network, no instance, no credentials; under a minute | `lint` (ruff check and ruff format on src/, tests/, scripts/), `types` (mypy), `unit-tests` (pytest without tests/integration), `contract` (docs/contract.json and docs/tools.md match the server), `eval-mocks` (regenerating each plugin's mocks in a copy changes and adds nothing under `evals/mocks`), `skills` (CI's strict `--validate-skills` on src/servicenow_mcp/skills, the repository and examples; citations need the network and run in CI only), `app-stdio` (starts the real CLI over stdio against an unreachable `.invalid` instance, lists the tools and reads the server instructions), `result-size` (`get_table_schema(table_name="change_request")` against real dictionary fixtures must stay under 10,000 characters and still name `task_effective_number`) |
 | Live | `--live` | A few minutes of reads on a ServiceNow instance; changes nothing | `live-check` (`mcp-server-servicenow --check`), `live-smoke` (`scripts/stdio_smoke.py --profile readonly`), `live-result-size` (the same size probe against the instance, over stdio) |
 | Evals | `--evals` | Spends model usage, capped at 5 USD; run only when the user asks for it | `evals`: the behaviour-eval line from RELEASING.md (`claude plugin eval . … --max-cost-usd 5`) |
 
@@ -56,8 +56,8 @@ role, so `live-result-size` fails with a 403 for an identity without it; the FAI
   `--- FAIL <name>: last 30 lines ---`. Start a fix there. With `--evals`, the eval run's own
   summary follows under `--- evals: summary ---`.
 - The last line is the verdict, for example
-  `VERIFY: PASS - scripts/verify.py (offline) - 7/7 checks` or
-  `VERIFY: FAIL - scripts/verify.py (offline) - 6/7 checks; failed: result-size`.
+  `VERIFY: PASS - scripts/verify.py (offline) - 8/8 checks` or
+  `VERIFY: FAIL - scripts/verify.py (offline) - 7/8 checks; failed: result-size`.
   The exit code is 0 only for `VERIFY: PASS`.
 
 ## Reporting

@@ -224,7 +224,11 @@ def redactor(env: Mapping[str, str]) -> Callable[[str], str]:
         if len(value) < 3:
             continue
         secrets[value] = f"<{key}>"
-        host = urlsplit(value).hostname if "://" in value else None
+        host = None
+        if "URL" in key:
+            # The CLI also takes an instance without a scheme, with a path or a
+            # trailing slash, and prints it back as https://host.
+            host = urlsplit(value if "://" in value else "https://" + value).hostname
         if host:
             secrets[host] = (
                 "<instance>" if key == "SERVICENOW_INSTANCE_URL" else f"<{key}>"
@@ -653,6 +657,27 @@ def check_contract() -> Outcome:
     return False, last_line(out), out
 
 
+def check_skills() -> Outcome:
+    """CI's strict skill validation of the three trees it checks (citations need the network: CI only)."""
+    env = scrubbed_env(os.environ)
+    results: List[str] = []
+    failed: List[str] = []
+    output: List[str] = []
+    for path in ("src/servicenow_mcp/skills", ".", "examples"):
+        code, out = run(
+            python("-m", "servicenow_mcp.cli", "--validate-skills", path, "--strict"),
+            timeout=180,
+            env=env,
+        )
+        results.append(f"{path}: {last_line(out)}")
+        if code:
+            failed.append(path)
+            output.append(f"$ --validate-skills {path} --strict\n{out}")
+    if failed:
+        return False, "; ".join(results), "\n".join(output)
+    return True, "; ".join(results), ""
+
+
 def plugin_dirs() -> List[Path]:
     examples = REPO / "examples"
     found = [REPO]
@@ -665,8 +690,26 @@ def plugin_dirs() -> List[Path]:
     return found
 
 
+# Top-level folders a mock regeneration never reads: left out of the temporary copy.
+_COPY_SKIP = {
+    ".git", ".venv", "examples", "node_modules", "dist", "build",
+    ".mypy_cache", ".ruff_cache", ".pytest_cache", "__pycache__",
+}  # fmt: skip
+
+
+def _copy_plugin(plugin: Path, copy: Path) -> None:
+    """Copy a plugin as committed so far, without the folders the generator ignores."""
+
+    def ignore(folder: str, names: List[str]) -> List[str]:
+        if Path(folder) == plugin:
+            return [n for n in names if n in _COPY_SKIP]
+        return [n for n in names if n == "__pycache__"]
+
+    shutil.copytree(plugin, copy, ignore=ignore)
+
+
 def check_eval_mocks() -> Outcome:
-    """Regenerate each plugin's mocks in a temporary copy; the committed _tools.json must match."""
+    """Regenerate each plugin's mocks in a copy; nothing under evals/mocks may change or appear."""
     env = scrubbed_env(os.environ)
     fresh: List[str] = []
     problems: List[str] = []
@@ -675,36 +718,36 @@ def check_eval_mocks() -> Outcome:
         for plugin in plugin_dirs():
             label = "." if plugin == REPO else plugin.relative_to(REPO).as_posix()
             copy = Path(tmp) / (plugin.name if plugin != REPO else "root")
-            (copy / ".claude-plugin").mkdir(parents=True)
-            shutil.copy2(
-                plugin / ".claude-plugin" / "plugin.json", copy / ".claude-plugin"
-            )
+            _copy_plugin(plugin, copy)
             code, out = run(
                 python("-m", "servicenow_mcp.cli", "--eval-mocks", str(copy)),
                 timeout=180,
                 env=env,
             )
-            written = sorted(copy.glob("evals/mocks/*/_tools.json"))
-            if code or not written:
+            mocks = copy / "evals" / "mocks"
+            if code or not list(mocks.glob("*/_tools.json")):
                 problems.append(f"{label}: --eval-mocks failed (exit {code})")
                 output.append(f"$ --eval-mocks {label}\n{out}")
                 continue
-            for new in written:
+            changed = []
+            for new in sorted(p for p in mocks.rglob("*") if p.is_file()):
                 rel = new.relative_to(copy).as_posix()
                 committed = plugin / rel
                 if not committed.is_file():
-                    problems.append(f"{label}: {rel} is not committed")
+                    changed.append(f"{rel} would be added")
                 elif committed.read_bytes() != new.read_bytes():
-                    problems.append(f"{label}: {rel} is stale")
-                else:
-                    fresh.append(label)
+                    changed.append(f"{rel} is stale")
+            if changed:
+                problems.append(f"{label}: " + ", ".join(changed))
+            else:
+                fresh.append(label)
     if problems:
         fix = "regenerate: uv run --frozen mcp-server-servicenow --eval-mocks <plugin dir>"
         output.append(fix)
         return False, "; ".join(problems) + f"; {fix}", "\n".join(output)
     return (
         True,
-        f"_tools.json is current in {len(fresh)} plugins: {', '.join(fresh)}",
+        f"evals/mocks is current in {len(fresh)} plugins: {', '.join(fresh)}",
         "",
     )
 
@@ -833,7 +876,7 @@ def live_checks(env: Mapping[str, str]) -> List[Tuple[str, Callable[[], Outcome]
         evidence = redact(
             f"get_table_schema(table_name={SIZE_TABLE!r}) live: {evidence}"
         )
-        return passed, evidence, "" if passed else redact(text[-1500:])
+        return passed, evidence, "" if passed else redact(text)[-1500:]
 
     return [("live-check", check), ("live-smoke", smoke), ("live-result-size", size)]
 
@@ -889,6 +932,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         ("unit-tests", check_unit_tests),
         ("contract", check_contract),
         ("eval-mocks", check_eval_mocks),
+        ("skills", check_skills),
         ("app-stdio", check_app_stdio),
         ("result-size", check_result_size),
     ]
