@@ -79,6 +79,17 @@ CHOICES_FAILED = (
 )
 
 
+def _refused(exc: BaseException) -> bool:
+    """Whether a request failed with HTTP 403 itself.
+
+    api_request words a 403 as "Access denied (403)." at the start; other
+    errors can quote a response body that happens to contain "(403)".
+    """
+    return isinstance(exc, ServiceNowAPIError) and str(exc).startswith(
+        "Access denied (403)"
+    )
+
+
 def choices_refused(table_name: str) -> str:
     """The ``choices_note`` when sys_choice answers 403."""
     return (
@@ -236,6 +247,10 @@ def _read_sys_choice(
     rows = result_rows(parse_json_response(response, url))
     grouped: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
     for row in rows:
+        if _text(row.get("value")) in _NOT_A_VALUE:
+            # Before the pick: a table whose only row relabels "-- None --"
+            # does not hide its parent's choices.
+            continue
         key = (_text(row.get("name")), _text(row.get("element")))
         grouped.setdefault(key, []).append(row)
     choices: Dict[str, List[Dict[str, str]]] = {}
@@ -249,7 +264,7 @@ def _read_sys_choice(
         listed: List[Dict[str, str]] = []
         for row in sorted(picked, key=_sequence):
             value = _text(row.get("value"))
-            if value in seen or value in _NOT_A_VALUE:
+            if value in seen:
                 continue
             seen.add(value)
             listed.append({"value": value, "label": _text(row.get("label"))})
@@ -273,6 +288,9 @@ def _read_sys_choice(
 # result.columns[<field>].choices here. On a base system (2026-12-16) 17 of 18
 # choice fields across 5 tables gave the same values, labels and order as
 # sys_choice; the 18th differed only by sys_choice's NULL_OVERRIDE row.
+# Known limits, shared with every request this server makes: under OAuth a
+# 401 here refreshes the token and retries once (api_request), and the
+# timeout bounds each wait, not redirects plus a slow body together.
 # To remove it: delete this section and its one use in _add_choices.
 UI_META_TIMEOUT = 10
 UI_META_NOTE = (
@@ -380,8 +398,10 @@ def _add_choices(
     notes: List[str] = []
     try:
         by_name, budget_hit = _read_sys_choice(api_url, timeout, hierarchy, names)
-    except (ServiceNowAPIError, RequestException) as exc:
-        if "(403)" not in str(exc):
+    except (ServiceNowAPIError, RequestException, ValueError, RecursionError) as exc:
+        # ValueError and RecursionError: a body the JSON parser rejects in a
+        # way parse_json_response does not wrap (deep nesting).
+        if not _refused(exc):
             logger.debug("sys_choice read failed: %s", type(exc).__name__)
             return {"choices_note": CHOICES_FAILED}
         # UNDOCUMENTED FALLBACK: see _ui_meta_choices.
@@ -403,7 +423,15 @@ def _add_choices(
             f"Only the first {CHOICE_BUDGET} choices were read, so a list may be "
             "incomplete."
         )
-    if missing:
+    if missing and keys.get("choices_source") == "ui_meta":
+        notes.append(
+            f"The form's metadata gave no usable choices for {', '.join(missing)}, "
+            "and sys_choice refused this identity (it needs personalize_choices). "
+            "Do not guess those values. The values in use, with their labels: "
+            f'aggregate_records(table_name="{table_name}", group_by="<field>", '
+            'display_value="all").'
+        )
+    elif missing:
         notes.append(
             f"No active choices were found for {', '.join(missing)}: they may "
             "be hidden from this identity or defined elsewhere. Do not guess "
@@ -538,6 +566,23 @@ def fetch_table_schema(
         if len(json.dumps(fields, separators=(",", ":"))) > LONG_RESULT_CHARS:
             notes.append(LONG_RESULT_NOTE)
 
+    choice_keys: Dict[str, str] = {}
+    if needle:
+        # Only a search= result: the default result stays compact.
+        choice_keys = _add_choices(
+            fields,
+            choice_names,
+            hierarchy,
+            table_name=table_name,
+            api_url=api_url,
+            timeout=timeout,
+        )
+        if len(json.dumps(fields, separators=(",", ":"))) > LONG_RESULT_CHARS:
+            # Long choice lists: say so ahead of the fields, as for a long
+            # default result.
+            notes.append(LONG_CHOICES_NOTE)
+
+    # Built in this order so the metadata keys come before fields.
     result: Dict[str, Any] = {
         "table": table_name,
         "hierarchy": hierarchy,
@@ -547,23 +592,6 @@ def fetch_table_schema(
         result["truncated"] = True
     if notes:
         result["note"] = " ".join(notes)
-    if needle:
-        # Only a search= result: the default result stays compact.
-        result.update(
-            _add_choices(
-                fields,
-                choice_names,
-                hierarchy,
-                table_name=table_name,
-                api_url=api_url,
-                timeout=timeout,
-            )
-        )
-        if len(json.dumps(fields, separators=(",", ":"))) > LONG_RESULT_CHARS:
-            # Long choice lists: say so ahead of the fields, as for a long
-            # default result.
-            result["note"] = " ".join(
-                n for n in (result.get("note"), LONG_CHOICES_NOTE) if n
-            )
+    result.update(choice_keys)
     result["fields"] = fields
     return result

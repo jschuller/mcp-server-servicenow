@@ -796,6 +796,16 @@ async def test_a_refused_sys_choice_says_not_to_guess(monkeypatch) -> None:
             lambda url: requests.exceptions.ChunkedEncodingError(url),
             id="broken-body",
         ),
+        # A body that quotes "(403)" is not a 403.
+        pytest.param(
+            lambda url: _http_error(
+                url,
+                {"status": 500, "body": {"error": {"message": "Access denied (403)"}}},
+            ),
+            id="http-500-quoting-403",
+        ),
+        pytest.param(lambda url: RecursionError("maximum recursion"), id="deep-json"),
+        pytest.param(lambda url: ValueError("Expecting value"), id="parser-error"),
     ],
 )
 def test_another_sys_choice_error_keeps_the_schema(monkeypatch, error) -> None:
@@ -822,20 +832,25 @@ def test_another_sys_choice_error_keeps_the_schema(monkeypatch, error) -> None:
     assert "choices_source" not in result and not _ui_meta_calls(mock)
 
 
-def test_not_a_value_rows_are_left_out(monkeypatch) -> None:
+@pytest.mark.parametrize("table", ["alm_asset", "alm_hardware"])
+def test_not_a_value_rows_are_left_out(monkeypatch, table) -> None:
     # NULL_OVERRIDE only relabels the empty "-- None --" entry: filtering on
-    # it would match nothing.
-    override = {
-        "name": "alm_asset",
-        "element": "install_status",
-        "value": "NULL_OVERRIDE",
-        "label": "-- Choose --",
-        "sequence": "0",
-    }
+    # it would match nothing. On the child table (alm_hardware) it must not
+    # hide the parent's choices either.
+    not_values = [
+        {
+            "name": table,
+            "element": "install_status",
+            "value": value,
+            "label": "-- Choose --",
+            "sequence": "0",
+        }
+        for value in ("NULL_OVERRIDE", "")
+    ]
     mock = _fixture_sn(
         "alm_hardware",
         choice=STATE_CHOICES,
-        sys_choice=_rows_answer([override, *_alm_asset_choice_rows()]),
+        sys_choice=_rows_answer([*not_values, *_alm_asset_choice_rows()]),
     )
     monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
 
@@ -1037,6 +1052,99 @@ def test_the_form_metadata_read_has_a_short_timeout(monkeypatch) -> None:
     assert timeouts == [10]
 
 
+def test_a_shorter_configured_timeout_is_kept(monkeypatch) -> None:
+    mock = _fixture_sn(
+        "alm_hardware",
+        choice=STATE_CHOICES,
+        sys_choice=_refused,
+        ui_meta=_ui_meta_answer,
+    )
+    monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
+
+    fetch_table_schema("alm_hardware", limit=10, timeout=4, api_url=API, search="state")
+
+    timeouts = [c.args[2] for c in mock.call_args_list if "/ui/meta/" in c.args[1]]
+    assert timeouts == [4]
+
+
+def test_form_metadata_lists_are_sorted_deduplicated_and_values_only(
+    monkeypatch,
+) -> None:
+    good = _ui_meta_body()["result"]["columns"]["install_status"]["choices"]
+    noisy = [
+        *reversed(good),
+        dict(good[0]),
+        {"value": "NULL_OVERRIDE", "label": "-- Choose --", "sequence": 0},
+        {"value": "", "label": "-- None --", "sequence": 0},
+    ]
+    mock = _fixture_sn(
+        "alm_hardware",
+        choice=STATE_CHOICES,
+        sys_choice=_refused,
+        ui_meta=_ui_meta_with(noisy),
+    )
+    monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
+
+    result = fetch_table_schema(
+        "alm_hardware", limit=10, timeout=30, api_url=API, search="state"
+    )
+
+    by_name = {f["name"]: f for f in result["fields"]}
+    assert by_name["install_status"]["choices"] == [
+        {"value": value, "label": label} for value, label, _ in INSTALL_STATUS
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_long_form_metadata_result_keeps_the_key_order(monkeypatch) -> None:
+    many = [
+        {"value": str(n), "label": f"Choice number {n} of a long list", "sequence": n}
+        for n in range(1, 301)
+    ]
+    mock = _fixture_sn(
+        "alm_hardware",
+        choice=STATE_CHOICES,
+        sys_choice=_refused,
+        ui_meta=_ui_meta_with(many),
+    )
+    text = await _call_schema(monkeypatch, "alm_hardware", mock, search="state")
+
+    assert _key_order(text) == [
+        "table",
+        "hierarchy",
+        "field_count",
+        "note",
+        "choices_source",
+        "choices_note",
+        "fields",
+    ]
+
+
+@pytest.mark.parametrize("failing", ["sys_choice", "ui_meta"])
+def test_failures_are_logged_by_class_without_the_url(
+    monkeypatch, caplog, failing
+) -> None:
+    def timed_out(url: str, params: Dict[str, Any]) -> Any:
+        raise ServiceNowAPIError(f"Request to {url} timed out after 10s.")
+
+    mock = _fixture_sn(
+        "alm_hardware",
+        choice=STATE_CHOICES,
+        sys_choice=timed_out if failing == "sys_choice" else _refused,
+        ui_meta=timed_out,
+    )
+    monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
+
+    with caplog.at_level("DEBUG", logger="servicenow_mcp.utils.schema"):
+        fetch_table_schema(
+            "alm_hardware", limit=10, timeout=30, api_url=API, search="state"
+        )
+
+    messages = [r.getMessage() for r in caplog.records]
+    assert any("ServiceNowAPIError" in m for m in messages)
+    assert not any("service-now.com" in m for m in messages)
+
+
 @pytest.mark.parametrize(
     "answer",
     [
@@ -1160,8 +1268,10 @@ def test_one_malformed_entry_drops_that_whole_list(monkeypatch, bad_entry) -> No
     by_name = {f["name"]: f for f in result["fields"]}
     # Never a partial list: install_status gets none, and is named as unread.
     assert "choices" not in by_name["install_status"]
-    assert "install_status" in result["choices_note"]
-    assert "Do not guess" in result["choices_note"]
+    note = result["choices_note"]
+    assert "install_status" in note and "Do not guess" in note
+    # Why it is missing: the role, not "hidden or defined elsewhere".
+    assert "personalize_choices" in note and "defined elsewhere" not in note
     # The other field's list is whole, and still marked as from the form.
     assert len(by_name["substatus"]["choices"]) == 33
     assert result["choices_source"] == "ui_meta"
