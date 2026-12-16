@@ -43,6 +43,10 @@ with-secrets SERVICENOW_CLIENT_SECRET=svc/<scope>/servicenow-<pdi>-<tier>-client
 Every run also starts the server with `--skills off --read-only` and checks the `skills off:` lines: 3 resources plus
 the schema template, no `skill://`, the read tools, and instructions that name no skill.
 
+`scripts/verify.py --live` runs this smoke with `--profile readonly`, together with `--check` and a size check of
+`get_table_schema` on `change_request` against the instance, and ends with one `VERIFY:` line. It reads the same
+environment variables, never a `.env` file, and replaces the instance and credential values in what it prints.
+
 Use `--profile readonly` for the three read tiers and `--profile write --expect-tools 20` for the writer. The write
 profile deletes what it creates, even after a failed step; afterwards, check that no incident whose short description
 contains `stdio smoke (safe to delete)` is left.

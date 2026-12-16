@@ -23,8 +23,10 @@ docs/mcp-enhancement-roadmap.md
 *.key
 *.log
 *.token
-# local skill copies — src/servicenow_mcp/skills/ is the tracked source
-.claude/skills/
+# local skill copies — src/servicenow_mcp/skills/ is the tracked source; the project's
+# /verify skill (scripts/verify.py) is the one tracked exception
+.claude/skills/*
+!.claude/skills/verify/
 
 # claude plugin eval output, wherever a suite lives (keep mocks/ and mocks/.replay/)
 **/evals/results/
