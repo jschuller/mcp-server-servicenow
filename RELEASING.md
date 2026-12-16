@@ -164,6 +164,11 @@ the release (see Failure modes).
      ```
      `--isolated` leaves `.venv` alone and `--frozen` leaves `uv.lock` alone. Exit 0
      logged or already logged, 1 MLflow failed, 2 bad input.
+   - A StarShell (ServiceNow WorkArena) run goes in the same experiment, one MLflow run per
+     arm: `scripts/log_starshell_to_mlflow.py <arm folder> --name <key> [--include
+     '<folder glob>' ...] [--server <build>] [--harness <commit>] [--note <text>]`, with
+     the same login line. It logs pass rate, per task type pass rate, tokens, tool calls
+     and the tasks whose tool results the harness cut; never goals or answers.
 
 4. Push the release branch, open the PR and wait for CI green — the test matrix
    (3.11–3.14) plus the `package` job (version consistency, `uv lock --check`,
