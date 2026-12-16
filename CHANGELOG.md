@@ -54,7 +54,7 @@
   evals with a 5 USD ceiling. `.gitignore` now tracks this one skill under `.claude/skills/`.
 
 ### Changed
-- **`get_table_schema` and `servicenow://schema/{table_name}` return compact fields.** Each field
+- **Breaking: `get_table_schema` and `servicenow://schema/{table_name}` return compact fields.** Each field
   has `name`, `label` and `type`. `reference` appears only on reference fields, `mandatory: true`
   only on mandatory fields, and `defined_in` only on fields inherited from a parent table.
   `max_length` is gone. The dictionary is read with `sysparm_exclude_reference_link=true`, so
