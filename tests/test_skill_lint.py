@@ -1,5 +1,6 @@
 """--validate-skills: the Agent Skills spec plus this server's skill profile, offline."""
 
+import gc
 import json
 import os
 import subprocess
@@ -309,7 +310,16 @@ def test_frontmatter_pyyaml_cannot_read_is_an_error(tmp_path: Path, block: str) 
     skill = tmp_path / "my-skill"
     skill.mkdir()
     (skill / "SKILL.md").write_text(f"---\nname: my-skill\n{block}\n---\n")
-    assert any("not valid YAML" in m for m in messages(lint_skills([skill]), "error"))
+    # deep-nesting parses 5,000 levels down. A garbage collection there runs the
+    # finalizers of objects other tests left (an event loop's __del__), which then
+    # have no stack left and fail the test as an unraisable RecursionError.
+    gc.collect()
+    gc.disable()
+    try:
+        report = lint_skills([skill])
+    finally:
+        gc.enable()
+    assert any("not valid YAML" in m for m in messages(report, "error"))
 
 
 def test_a_skill_md_in_another_case_is_a_skill(tmp_path: Path) -> None:
