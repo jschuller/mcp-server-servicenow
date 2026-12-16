@@ -24,7 +24,7 @@
   only on mandatory fields, and `defined_in` only on fields inherited from a parent table.
   `max_length` is gone. The dictionary is read with `sysparm_exclude_reference_link=true`, so
   `type` and `reference` are plain names, not `{"link": "https://<instance>/api/now/table/…",
-  "value": …}` objects. `field_count`, `truncated` and `note` now come before `fields`. The reason:
+  "value": …}` objects. `truncated` and `note` now come before `fields`, so `fields` is last. The reason:
   clients such as ServiceNow's StarShell harness (WorkArena) cut every tool result at 10,000
   characters. The base-system `change_request` schema (113 fields, 70 of them from `task`) was
   about 30,000 characters, so all the inherited fields were cut, `task_effective_number`
