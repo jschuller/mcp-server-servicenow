@@ -4,7 +4,7 @@ description: "Exploring any ServiceNow table: schema, field types, sample record
 license: MIT
 metadata:
   author: jschuller
-  version: "2.1.0"
+  version: "2.2.0"
   io.github.jschuller/servicenow-roles: "personalize_dictionary itil snc_read_only audit_viewer"
   io.github.jschuller/servicenow-tables: "sys_db_object sys_dictionary sys_choice sys_journal_field sys_audit sys_script sys_script_client sys_ui_policy sys_ui_policy_action sys_security_acl sys_script_include"
 
@@ -51,6 +51,10 @@ Get the full picture of any ServiceNow table.
 1. Get the table schema (field definitions, types, mandatory flags):
    ```
    get_table_schema(table_name="<table_name>")
+   ```
+   The result is compact. Each field has `name`, `label` and `type`. A reference field also has `reference`, the table it points to. `mandatory: true` appears only on mandatory fields, and `defined_in` only on fields inherited from a parent table; a field without `defined_in` is the table's own. To find one field, pass part of its name or label. Do this when the user names a field by its label ("Effective number" is `task_effective_number`), and when the result says `truncated`:
+   ```
+   get_table_schema(table_name="<table_name>", search="<part of the name or label>")
    ```
 2. Pull sample records to see real data:
    ```

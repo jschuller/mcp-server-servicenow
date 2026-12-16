@@ -47,7 +47,7 @@ logger = logging.getLogger(__name__)
 
 @mcp.resource(
     "servicenow://schema/{table_name}",
-    description="Field definitions (name, type, label, mandatory, reference, defined_in) for a ServiceNow table including inherited fields. Avoids repeated get_table_schema tool calls.",
+    description="Compact field definitions for a ServiceNow table including inherited fields: name, label and type, plus reference, mandatory (only when true) and defined_in (only on inherited fields). Avoids repeated get_table_schema tool calls.",
     mime_type="application/json",
     tags={"read", "table"},
 )
@@ -61,7 +61,8 @@ def table_schema(table_name: str) -> str:
             timeout=config.timeout,
             api_url=config.api_url,
             include_inherited=True,
-        )
+        ),
+        separators=(",", ":"),
     )
 
 

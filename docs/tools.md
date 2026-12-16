@@ -30,7 +30,7 @@ The list tools (`list_records`, `list_ci`, `get_ci_relationships`, `get_system_p
 |------|-------------|
 | `get_system_properties` | Query system properties |
 | `get_current_user` | The authenticated user: name, email, sys_id, roles |
-| `get_table_schema` | Table data dictionary incl. inherited fields (`hierarchy`, per-field `defined_in`) |
+| `get_table_schema` | Compact table data dictionary incl. inherited fields: `hierarchy`, and per field `name`, `label`, `type`, plus `reference`, `mandatory` (only when true) and `defined_in` (only on inherited fields). `search=` finds a field by part of its name or label |
 | `find_references` | Where-used for a table or one field: business rules, client scripts, UI policies (or their field actions), ACLs, script includes (text match) and reference fields. Names, sys_ids and flags only, never script or ACL bodies; a source this identity can't read is listed in `not_assessable` |
 
 ### Update sets (5)
@@ -77,7 +77,7 @@ Read-only context a client can fetch without a tool call.
 
 | Resource URI | Description |
 |-------------|-------------|
-| `servicenow://schema/{table_name}` | Field definitions (name, type, label, mandatory, reference, defined_in) for any table, parents included |
+| `servicenow://schema/{table_name}` | The same compact field definitions as `get_table_schema` for any table, parents included (no `search=`) |
 | `servicenow://instance` | Instance URL, build (`glide.war`) and release family, default time zone, and the logged-in user with roles and time zone; `unavailable` names each value this identity can't read, and why |
 | `servicenow://update-set/current` | Current update set name, sys_id, state |
 | `servicenow://cmdb/classes` | CMDB CI class hierarchy (names, labels, parent classes) |
@@ -136,7 +136,7 @@ Read from the server itself with the default settings (skills on, write tools se
 | `get_current_user` | read | fields: string | no | Get the authenticated user's identity and directly assigned, active roles |
 | `get_record` | read | **table_name**: string · **sys_id**: string · fields: string · display_value: "false" \| "true" \| "all" = "false" | no | Get a single record from a ServiceNow table by sys_id. If this is refused (401) while list_records works, call list_records with query="sys_id=<sys_id>" and limit=1 instead. |
 | `get_system_properties` | read | query: string · limit: integer = 20 | yes | Query ServiceNow system properties |
-| `get_table_schema` | read | **table_name**: string · limit: integer = 200 · include_inherited: boolean = true | yes | Get the data dictionary (field definitions) for a ServiceNow table, including inherited fields |
+| `get_table_schema` | read | **table_name**: string · limit: integer = 200 · include_inherited: boolean = true · search: string | yes | Get the data dictionary (field definitions) for a ServiceNow table, including inherited fields. The result is compact. Each field has name, label and type. A reference field also has reference (the table it points to). mandatory: true is set only on mandatory fields, and defined_in only on fields inherited from a parent table (hierarchy lists the parents). Use search= to find one field, for example a field the user names by its label: for "Effective number", use search="effective". Use search= also when the result says truncated. |
 | `get_update_set` | read | **sys_id**: string | no | Get details of a specific update set by sys_id |
 | `list_ci` | read | class_name: string = "cmdb_ci" · query: string · fields: string · limit: integer = 20 · offset: integer = 0 · response_format: "concise" \| "detailed" = "detailed" · display_value: "false" \| "true" \| "all" = "false" | yes | List CMDB configuration items with optional class and query filtering |
 | `list_records` | read | **table_name**: string · query: string · fields: string · limit: integer = 20 · offset: integer = 0 · order_by: string · response_format: "concise" \| "detailed" = "detailed" · display_value: "false" \| "true" \| "all" = "false" | yes | List records from any ServiceNow table with optional filtering, field selection, and pagination. With query= or order_by=, the result carries list_url: the instance's list view with the same filter and order, percent-encoded. Give that link when the user wants one, rather than encoding a URL by hand. |

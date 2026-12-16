@@ -26,6 +26,33 @@
 - `tests/test_contract.py` fails when either drifts from the code; `scripts/contract.py --write`
   regenerates both.
 
+### Changed
+- **`get_table_schema` and `servicenow://schema/{table_name}` return compact fields.** Each field
+  has `name`, `label` and `type`. `reference` appears only on reference fields, `mandatory: true`
+  only on mandatory fields, and `defined_in` only on fields inherited from a parent table.
+  `max_length` is gone. The dictionary is read with `sysparm_exclude_reference_link=true`, so
+  `type` and `reference` are plain names, not `{"link": "https://<instance>/api/now/table/…",
+  "value": …}` objects. `truncated` and `note` now come before `fields`, so `fields` is last. The reason:
+  clients such as ServiceNow's StarShell harness (WorkArena) cut every tool result at 10,000
+  characters. The base-system `change_request` schema (113 fields, 70 of them from `task`) was
+  about 30,000 characters, so all the inherited fields were cut, `task_effective_number`
+  ("Effective number") among them, and the model sorted by the wrong field. The same table is
+  now 9,908 characters (measured on the real base-system rows in `tests/fixtures`). A column that
+  a child table redefines, such as `sys_id`, is listed once, as the most specific table has it
+  (112 fields there, not 113). Past about 8,000 characters of fields, a `note` ahead of the
+  fields says that parent-table fields come last and are lost first when a client shortens the
+  result, and points to `search=`. The schema resource is written without spaces between JSON
+  tokens. A client that read `mandatory` as the strings `"true"`/`"false"`, `max_length`, or
+  `defined_in` on every field must adapt.
+- **`get_table_schema(search=…)`** returns only the fields whose name or label contains the text,
+  in any case: `search="effective"` finds `task_effective_number`, and `search="state"` finds
+  `install_status` (label State) on `alm_hardware`. It reads the whole hierarchy (up to 1,000
+  fields), then `limit` applies to the matches. No match returns no fields and a `note`. When
+  `limit` cuts a result, the `note` points to `search=`; a limit that exactly fits the table no
+  longer reports `truncated`. The schema resource takes no `search`.
+- **`exploring-tables` 2.2.0** describes the compact fields and when to use `search=`, and the
+  `list_records` warning about an ignored filter field suggests `search=` too.
+
 ### Fixed
 - **`servicenow-cmdb`: CMDB Health score direction.** A `cmdb_health_scorecard` score is the
   percentage of CIs that fail the metric, so higher is worse. The skill now says so, tells the model to

@@ -12,6 +12,7 @@ with SERVICENOW_USERNAME / SERVICENOW_PASSWORD. Skipped when nothing is set.
 Read-only: nothing on the instance is changed.
 """
 
+import json
 import os
 
 import pytest
@@ -111,7 +112,11 @@ class TestTableTools:
             assert data["hierarchy"][:2] == ["incident", "task"]
             by_name = {f["name"]: f for f in data["fields"]}
             assert by_name["number"]["defined_in"] == "task"
-            assert by_name["number"]["mandatory"] in ("true", "false")
+            # Compact fields: mandatory only when true, no max_length.
+            assert all(f.get("mandatory", True) is True for f in data["fields"])
+            assert not any("max_length" in f for f in data["fields"])
+            assert "caller_id" in by_name and "defined_in" not in by_name["caller_id"]
+            assert "link" not in json.dumps(data)
 
     @pytest.mark.asyncio
     async def test_audit_line_written(self, tmp_path) -> None:

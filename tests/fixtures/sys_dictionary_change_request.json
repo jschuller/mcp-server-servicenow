@@ -1,0 +1,1031 @@
+{
+ "_source": "Base-system sys_dictionary rows for change_request and its parents, as the Table API returns them with sysparm_exclude_reference_link=true. Read from a ServiceNow PDI on 2026-12-16 (Brazil family); no instance-specific values.",
+ "table": "change_request",
+ "hierarchy": [
+  "change_request",
+  "task"
+ ],
+ "sys_dictionary_rows_by_table": {
+  "change_request": [
+   {
+    "name": "change_request",
+    "element": "std_change_producer_version",
+    "column_label": "Standard Change Template version",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "std_change_producer_version"
+   },
+   {
+    "name": "change_request",
+    "element": "risk_and_compliance_category",
+    "column_label": "Risk and compliance category",
+    "internal_type": "reference",
+    "max_length": "222",
+    "mandatory": "false",
+    "reference": "dynamic_category"
+   },
+   {
+    "name": "change_request",
+    "element": "risk_and_compliance_attributes",
+    "column_label": "Risk and compliance attributes",
+    "internal_type": "dynamic_attribute_store",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "conflict_status",
+    "column_label": "Conflict status",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "category",
+    "column_label": "Category",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "backout_plan",
+    "column_label": "Backout plan",
+    "internal_type": "string",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "exclude_from_conflict_detection",
+    "column_label": "Exclude from conflict detection",
+    "internal_type": "boolean",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "reason",
+    "column_label": "Reason",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "review_status",
+    "column_label": "Review status",
+    "internal_type": "integer",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "sys_id",
+    "column_label": "Sys ID",
+    "internal_type": "GUID",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "cab_date_time",
+    "column_label": "CAB date/time",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "on_hold_reason",
+    "column_label": "On hold reason",
+    "internal_type": "string",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "requested_by",
+    "column_label": "Requested by",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "sys_user"
+   },
+   {
+    "name": "change_request",
+    "element": "start_date",
+    "column_label": "Planned start date",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "copied_from",
+    "column_label": "Copied from",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "change_request"
+   },
+   {
+    "name": "change_request",
+    "element": "change_manager",
+    "column_label": "Change manager",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "sys_user"
+   },
+   {
+    "name": "change_request",
+    "element": "outside_maintenance_schedule",
+    "column_label": "Outside maintenance schedule",
+    "internal_type": "boolean",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "cab_required",
+    "column_label": "CAB required",
+    "internal_type": "boolean",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "on_hold_task",
+    "column_label": "On Hold Change Tasks",
+    "internal_type": "glide_list",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": "change_task"
+   },
+   {
+    "name": "change_request",
+    "element": "end_date",
+    "column_label": "Planned end date",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "chg_model",
+    "column_label": "Model",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "chg_model"
+   },
+   {
+    "name": "change_request",
+    "element": "phase",
+    "column_label": "Phase",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "justification",
+    "column_label": "Justification",
+    "internal_type": "string",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "production_system",
+    "column_label": "Production system",
+    "internal_type": "boolean",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "review_comments",
+    "column_label": "Review comments",
+    "internal_type": "string",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "scope",
+    "column_label": "Scope",
+    "internal_type": "integer",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "implementation_plan",
+    "column_label": "Implementation plan",
+    "internal_type": "string",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "cab_recommendation",
+    "column_label": "CAB recommendation",
+    "internal_type": "string",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "unauthorized",
+    "column_label": "Unauthorized",
+    "internal_type": "boolean",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "cab_delegate",
+    "column_label": "CAB delegate",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "sys_user"
+   },
+   {
+    "name": "change_request",
+    "element": "close_code",
+    "column_label": "Close code",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "risk",
+    "column_label": "Risk",
+    "internal_type": "integer",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "change_plan",
+    "column_label": "Change plan",
+    "internal_type": "string",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "conflict_last_run",
+    "column_label": "Conflict last run",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "requested_by_date",
+    "column_label": "Requested by date",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "risk_impact_analysis",
+    "column_label": "Risk and impact analysis",
+    "internal_type": "string",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "phase_state",
+    "column_label": "Phase state",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "test_plan",
+    "column_label": "Test plan",
+    "internal_type": "string",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "type",
+    "column_label": "Type",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "review_date",
+    "column_label": "Review date",
+    "internal_type": "glide_date",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "cab_date",
+    "column_label": "CAB date",
+    "internal_type": "glide_date",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "on_hold",
+    "column_label": "On hold",
+    "internal_type": "boolean",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "change_request",
+    "element": "chg_model_template",
+    "column_label": "Change Model Template",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "chg_template"
+   }
+  ],
+  "task": [
+   {
+    "name": "task",
+    "element": "comments_and_work_notes",
+    "column_label": "Comments and Work notes",
+    "internal_type": "journal_list",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "route_reason",
+    "column_label": "Transfer reason",
+    "internal_type": "integer",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "universal_request",
+    "column_label": "Universal Request",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "task"
+   },
+   {
+    "name": "task",
+    "element": "task_effective_number",
+    "column_label": "Effective number",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "number",
+    "column_label": "Number",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "cmdb_ci",
+    "column_label": "Configuration item",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "cmdb_ci"
+   },
+   {
+    "name": "task",
+    "element": "approval_history",
+    "column_label": "Approval history",
+    "internal_type": "journal",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "business_duration",
+    "column_label": "Business duration",
+    "internal_type": "glide_duration",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "active",
+    "column_label": "Active",
+    "internal_type": "boolean",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "state",
+    "column_label": "State",
+    "internal_type": "integer",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "work_notes",
+    "column_label": "Work notes",
+    "internal_type": "journal_input",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "comments",
+    "column_label": "Additional comments",
+    "internal_type": "journal_input",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "urgency",
+    "column_label": "Urgency",
+    "internal_type": "integer",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "opened_at",
+    "column_label": "Opened",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "assigned_to",
+    "column_label": "Assigned to",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "sys_user"
+   },
+   {
+    "name": "task",
+    "element": "escalation",
+    "column_label": "Escalation",
+    "internal_type": "integer",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "time_worked",
+    "column_label": "Time worked",
+    "internal_type": "timer",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "location",
+    "column_label": "Location",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "cmn_location"
+   },
+   {
+    "name": "task",
+    "element": "user_input",
+    "column_label": "User input",
+    "internal_type": "user_input",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "sys_updated_by",
+    "column_label": "Updated by",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "closed_by",
+    "column_label": "Closed by",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "sys_user"
+   },
+   {
+    "name": "task",
+    "element": "follow_up",
+    "column_label": "Follow up",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "sys_domain",
+    "column_label": "Domain",
+    "internal_type": "domain_id",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "sys_created_by",
+    "column_label": "Created by",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "watch_list",
+    "column_label": "Watch list",
+    "internal_type": "glide_list",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": "sys_user"
+   },
+   {
+    "name": "task",
+    "element": "sla_due",
+    "column_label": "SLA due",
+    "internal_type": "due_date",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "sys_mod_count",
+    "column_label": "Updates",
+    "internal_type": "integer",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "business_service",
+    "column_label": "Service",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "cmdb_ci_service"
+   },
+   {
+    "name": "task",
+    "element": "additional_assignee_list",
+    "column_label": "Additional assignee list",
+    "internal_type": "glide_list",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": "sys_user"
+   },
+   {
+    "name": "task",
+    "element": "correlation_id",
+    "column_label": "Correlation ID",
+    "internal_type": "string",
+    "max_length": "100",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "sys_class_name",
+    "column_label": "Task type",
+    "internal_type": "sys_class_name",
+    "max_length": "80",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "wf_activity",
+    "column_label": "Workflow activity",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "wf_activity"
+   },
+   {
+    "name": "task",
+    "element": "variables",
+    "column_label": "Variables",
+    "internal_type": "variables",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "work_notes_list",
+    "column_label": "Work notes list",
+    "internal_type": "glide_list",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": "sys_user"
+   },
+   {
+    "name": "task",
+    "element": "service_offering",
+    "column_label": "Service offering",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "service_offering"
+   },
+   {
+    "name": "task",
+    "element": "description",
+    "column_label": "Description",
+    "internal_type": "string",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "impact",
+    "column_label": "Impact",
+    "internal_type": "integer",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "closed_at",
+    "column_label": "Closed",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "rejection_goto",
+    "column_label": "Rejection goto",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "task"
+   },
+   {
+    "name": "task",
+    "element": "assignment_group",
+    "column_label": "Assignment group",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "sys_user_group"
+   },
+   {
+    "name": "task",
+    "element": "approval",
+    "column_label": "Approval",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "calendar_duration",
+    "column_label": "Duration",
+    "internal_type": "glide_duration",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "short_description",
+    "column_label": "Short description",
+    "internal_type": "string",
+    "max_length": "160",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "company",
+    "column_label": "Company",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "core_company"
+   },
+   {
+    "name": "task",
+    "element": "approval_set",
+    "column_label": "Approval set",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "work_start",
+    "column_label": "Actual start",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "parent",
+    "column_label": "Parent",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "task"
+   },
+   {
+    "name": "task",
+    "element": "priority",
+    "column_label": "Priority",
+    "internal_type": "integer",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "close_notes",
+    "column_label": "Close notes",
+    "internal_type": "string",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "group_list",
+    "column_label": "Group list",
+    "internal_type": "glide_list",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": "sys_user_group"
+   },
+   {
+    "name": "task",
+    "element": "activity_due",
+    "column_label": "Activity due",
+    "internal_type": "due_date",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "contract",
+    "column_label": "Contract",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "ast_contract"
+   },
+   {
+    "name": "task",
+    "element": "expected_start",
+    "column_label": "Expected start",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "delivery_plan",
+    "column_label": "Delivery plan",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "sc_cat_item_delivery_plan"
+   },
+   {
+    "name": "task",
+    "element": "upon_approval",
+    "column_label": "Upon approval",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "knowledge",
+    "column_label": "Knowledge",
+    "internal_type": "boolean",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "correlation_display",
+    "column_label": "Correlation display",
+    "internal_type": "string",
+    "max_length": "100",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "sys_id",
+    "column_label": "Sys ID",
+    "internal_type": "GUID",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "opened_by",
+    "column_label": "Opened by",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "sys_user"
+   },
+   {
+    "name": "task",
+    "element": "contact_type",
+    "column_label": "Contact type",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "made_sla",
+    "column_label": "Made SLA",
+    "internal_type": "boolean",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "sys_updated_on",
+    "column_label": "Updated",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "delivery_task",
+    "column_label": "Delivery task",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "sc_cat_item_delivery_task"
+   },
+   {
+    "name": "task",
+    "element": "upon_reject",
+    "column_label": "Upon reject",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "work_end",
+    "column_label": "Actual end",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "reassignment_count",
+    "column_label": "Reassignment count",
+    "internal_type": "integer",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "due_date",
+    "column_label": "Due date",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "order",
+    "column_label": "Order",
+    "internal_type": "integer",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "sys_created_on",
+    "column_label": "Created",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "task",
+    "element": "sys_domain_path",
+    "column_label": "Domain Path",
+    "internal_type": "domain_path",
+    "max_length": "255",
+    "mandatory": "false",
+    "reference": ""
+   }
+  ]
+ }
+}
