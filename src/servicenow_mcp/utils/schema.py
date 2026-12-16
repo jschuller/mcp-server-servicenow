@@ -16,8 +16,9 @@ cuts the text still keeps them.
 
 from __future__ import annotations
 
+import json
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from servicenow_mcp.utils.http import (
     ServiceNowAPIError,
@@ -33,6 +34,15 @@ DICTIONARY_FIELDS = "name,element,column_label,internal_type,mandatory,reference
 # Rows read across the hierarchy when search= filters them: search looks at
 # every field, so its read does not stop at limit.
 SEARCH_BUDGET = 1000
+# Some clients shorten long tool results (StarShell keeps the first 10,000
+# characters). Fields of parent tables come last, so they are lost first: past
+# this size the result says so, ahead of the fields.
+LONG_RESULT_CHARS = 8000
+LONG_RESULT_NOTE = (
+    "Long result: fields of parent tables come last, so a client that shortens "
+    "long results drops them first. To find one, call get_table_schema with search= "
+    "and part of its name or label."
+)
 
 
 def _reference_value(value: Any) -> str:
@@ -150,6 +160,7 @@ def fetch_table_schema(
     )
 
     fields: List[Dict[str, Any]] = []
+    seen: Set[str] = set()
     budget_hit = False
     remaining = SEARCH_BUDGET if needle else limit
     url = build_url(api_url, "table", "sys_dictionary")
@@ -165,7 +176,8 @@ def fetch_table_schema(
                 params={
                     "sysparm_query": f"name={table}^internal_type!=collection",
                     "sysparm_fields": DICTIONARY_FIELDS,
-                    "sysparm_limit": remaining,
+                    # One row more than the budget tells "exactly full" from "cut".
+                    "sysparm_limit": remaining + 1,
                     # internal_type and reference as plain names, not
                     # {"link": "https://<instance>/...", "value": ...}
                     "sysparm_exclude_reference_link": "true",
@@ -181,17 +193,22 @@ def fetch_table_schema(
                 "personalize_dictionary role"
             ) from exc
         rows = result_rows(parse_json_response(response, url))
+        cut = len(rows) > remaining
         kept = 0
-        for row in rows:
-            if not row.get("element"):
+        for row in rows[:remaining]:
+            name = row.get("element")
+            # A column a child table redefines (sys_id on every table, an
+            # overridden label) is listed once, as the most specific table has it.
+            if not name or name in seen:
                 continue
+            seen.add(name)
             fields.append(
                 _field(row, _reference_value(row.get("name")) or table, table_name)
             )
             kept += 1
-        if len(rows) >= remaining:
-            # The server capped this page; anything further down the
-            # hierarchy (or on this table) did not fit the budget.
+        if cut:
+            # More rows than the budget: anything further down the hierarchy
+            # (or on this table) did not fit.
             budget_hit = True
             remaining = 0
         else:
@@ -229,6 +246,10 @@ def fetch_table_schema(
             "To find a field by name or label, pass search= with part of it, "
             "or raise limit."
         )
+
+    if not needle and any("defined_in" in f for f in fields):
+        if len(json.dumps(fields, separators=(",", ":"))) > LONG_RESULT_CHARS:
+            notes.append(LONG_RESULT_NOTE)
 
     result: Dict[str, Any] = {
         "table": table_name,

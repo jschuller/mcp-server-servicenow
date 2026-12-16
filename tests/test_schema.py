@@ -8,7 +8,11 @@ from unittest.mock import Mock
 import pytest
 
 from servicenow_mcp.utils.http import ServiceNowAPIError
-from servicenow_mcp.utils.schema import fetch_table_schema, table_hierarchy
+from servicenow_mcp.utils.schema import (
+    LONG_RESULT_NOTE,
+    fetch_table_schema,
+    table_hierarchy,
+)
 from tests.conftest import sn_response
 
 API = "https://test.service-now.com/api/now"
@@ -96,7 +100,7 @@ def test_hierarchy_walk_and_child_first(monkeypatch) -> None:
     ]
     assert result["field_count"] == 4 and "truncated" not in result
     dictionary_calls = [c for c in mock.calls if c[0].endswith("/sys_dictionary")]
-    assert [c[1]["sysparm_limit"] for c in dictionary_calls] == [200, 198]
+    assert [c[1]["sysparm_limit"] for c in dictionary_calls] == [201, 199]
 
 
 def test_budget_keeps_direct_fields_and_flags_truncation(monkeypatch) -> None:
@@ -319,8 +323,8 @@ async def test_change_request_fits_the_client_cut(monkeypatch) -> None:
     assert len(text) < CLIENT_CUT, len(text)
     data = json.loads(text)
     assert data["hierarchy"] == ["change_request", "task"]
-    assert data["field_count"] == len(data["fields"]) == 113
-    assert "truncated" not in data and "note" not in data
+    assert data["field_count"] == len(data["fields"]) == 112
+    assert "truncated" not in data and data["note"] == LONG_RESULT_NOTE
     for field in data["fields"]:
         assert {"name", "label", "type"} <= set(field)
         assert set(field) <= {
@@ -346,7 +350,7 @@ async def test_change_request_fits_the_client_cut(monkeypatch) -> None:
     )
     assert '"link":' not in text and "https://" not in text
     # Metadata first, so a client that cuts a long result still keeps it.
-    assert _key_order(text) == ["table", "hierarchy", "field_count", "fields"]
+    assert _key_order(text) == ["table", "hierarchy", "field_count", "note", "fields"]
     dictionary_calls = [c for c in mock.calls if c[0].endswith("/sys_dictionary")]
     assert dictionary_calls
     for _, params in dictionary_calls:
@@ -361,7 +365,7 @@ async def test_alm_hardware_inherits_from_alm_asset(monkeypatch) -> None:
     assert len(text) < CLIENT_CUT, len(text)
     data = json.loads(text)
     assert data["hierarchy"] == ["alm_hardware", "alm_asset"]
-    assert data["field_count"] == len(data["fields"]) == 76
+    assert data["field_count"] == len(data["fields"]) == 75
     by_name = {f["name"]: f for f in data["fields"]}
     assert by_name["install_status"] == {
         "name": "install_status",
@@ -426,7 +430,7 @@ async def test_search_finds_a_field_by_name_or_label(
     assert "truncated" not in data
     # The whole hierarchy is read, whatever limit says; limit applies to matches.
     dictionary_calls = [c for c in mock.calls if c[0].endswith("/sys_dictionary")]
-    assert [c[1]["sysparm_limit"] for c in dictionary_calls] == [1000, 1000 - 43]
+    assert [c[1]["sysparm_limit"] for c in dictionary_calls] == [1001, 1000 - 43 + 1]
 
 
 @pytest.mark.asyncio
@@ -496,9 +500,9 @@ def test_blank_search_is_no_search(monkeypatch) -> None:
         "change_request", limit=200, timeout=30, api_url=API, search="  "
     )
 
-    assert result["field_count"] == 113
+    assert result["field_count"] == 112
     dictionary_calls = [c for c in mock.calls if c[0].endswith("/sys_dictionary")]
-    assert dictionary_calls[0][1]["sysparm_limit"] == 200
+    assert dictionary_calls[0][1]["sysparm_limit"] == 201
 
 
 def test_refused_walk_and_limit_cut_keep_both_notes(monkeypatch) -> None:
@@ -520,3 +524,42 @@ def test_refused_walk_and_limit_cut_keep_both_notes(monkeypatch) -> None:
         "note",
         "fields",
     ]
+
+
+def test_exactly_full_page_is_not_truncated(monkeypatch) -> None:
+    """A limit that equals the field count returns every field, not a cut."""
+    mock = _fixture_sn("change_request")
+    monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
+
+    result = fetch_table_schema("change_request", limit=113, timeout=30, api_url=API)
+
+    assert result["field_count"] == 112
+    assert "truncated" not in result
+    assert "Only the first" not in result.get("note", "")
+
+
+def test_redefined_column_listed_once_as_the_child_has_it(monkeypatch) -> None:
+    mock = _fixture_sn("change_request")
+    monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
+
+    result = fetch_table_schema("change_request", limit=200, timeout=30, api_url=API)
+
+    sys_ids = [f for f in result["fields"] if f["name"] == "sys_id"]
+    assert len(sys_ids) == 1 and "defined_in" not in sys_ids[0]
+    names = [f["name"] for f in result["fields"]]
+    assert len(names) == len(set(names))
+
+
+def test_long_result_note_comes_before_the_fields(monkeypatch) -> None:
+    """Past LONG_RESULT_CHARS, a note ahead of the fields points to search=."""
+    mock = _fixture_sn("change_request")
+    monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
+
+    result = fetch_table_schema("change_request", limit=200, timeout=30, api_url=API)
+
+    assert LONG_RESULT_NOTE in result["note"]
+    assert list(result).index("note") < list(result).index("fields")
+    searched = fetch_table_schema(
+        "change_request", limit=200, timeout=30, api_url=API, search="effective"
+    )
+    assert LONG_RESULT_NOTE not in searched.get("note", "")

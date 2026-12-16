@@ -61,7 +61,8 @@ def table_schema(table_name: str) -> str:
             timeout=config.timeout,
             api_url=config.api_url,
             include_inherited=True,
-        )
+        ),
+        separators=(",", ":"),
     )
 
 
