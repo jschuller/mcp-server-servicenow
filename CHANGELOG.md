@@ -25,6 +25,16 @@
   hand-written tables above it stay as they are.
 - `tests/test_contract.py` fails when either drifts from the code; `scripts/contract.py --write`
   regenerates both.
+- **`/verify` for this repository** (`.claude/skills/verify/SKILL.md`, `scripts/verify.py`): builds
+  and runs the server instead of trusting the unit tests alone, prints one PASS or FAIL line per
+  check with its evidence, and ends with one `VERIFY: PASS` or `VERIFY: FAIL` line to paste. The
+  offline tier is free and contacts nothing: ruff, mypy, the unit suite, contract and eval-mock
+  drift, the real CLI started over stdio, and `get_table_schema` on `change_request` (real
+  dictionary rows, reference links as the Table API sends them), which must stay under the 10,000
+  characters ServiceNow's StarShell harness keeps of a tool result and still name
+  `task_effective_number`. `--live` adds `--check`, the stdio smoke and the same size check
+  against an instance, with credentials from the environment only; `--evals` adds the behaviour
+  evals with a 5 USD ceiling. `.gitignore` now tracks this one skill under `.claude/skills/`.
 
 ### Changed
 - **`get_table_schema` and `servicenow://schema/{table_name}` return compact fields.** Each field

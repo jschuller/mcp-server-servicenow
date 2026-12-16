@@ -22,6 +22,10 @@ ruff check src/ tests/
 mypy src/
 ```
 
+   Or run every offline check at once, with the server started for real over stdio:
+   `uv run --frozen --extra dev python scripts/verify.py` (`/verify` in Claude Code). It ends with
+   one `VERIFY: PASS` or `VERIFY: FAIL` line; `--live` adds a live instance ([docs/testing.md](docs/testing.md)).
+
 4. Open a pull request
 
 ## Skills
