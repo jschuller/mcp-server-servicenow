@@ -140,6 +140,52 @@ def test_redactor_hides_the_instance_and_credentials() -> None:
     assert "auth=api_key" in out and "13/30 passed" in out
 
 
+@pytest.mark.parametrize(
+    "instance",
+    ["acme-test.example.com", "acme-test.example.com/", "acme-test.example.com/path"],
+)
+def test_redactor_handles_an_instance_without_a_scheme(instance: str) -> None:
+    redact = verify.redactor({"SERVICENOW_INSTANCE_URL": instance})
+    text = "GET https://acme-test.example.com/api/now/table/x failed on acme-test"
+    out = redact(text)
+    assert "acme-test" not in out
+    assert "<instance>" in out
+
+
+def test_failure_tail_redacts_before_it_cuts() -> None:
+    redact = verify.redactor(
+        {"SERVICENOW_INSTANCE_URL": "https://acme-test.example.com"}
+    )
+    host = "acme-test.example.com"
+    # The host straddles the cut: slicing first would leave "test.example.com".
+    text = "x" * 100 + host + "y" * (1500 - len(host) // 2)
+    tail = verify.failure_tail(text, redact)
+    fragments = {host[i : i + 6] for i in range(len(host) - 5)}
+    assert not [f for f in fragments if f in tail]
+    assert tail.startswith("<instance>") and len(tail) == 1500
+
+
+def test_mock_changes_reports_stale_and_added_files(tmp_path: Path) -> None:
+    plugin, copy = tmp_path / "plugin", tmp_path / "copy"
+    for root, files in (
+        (plugin, {"_tools.json": "old", "fixtures/a.json": "same"}),
+        (
+            copy,
+            {"_tools.json": "new", "fixtures/a.json": "same", "fixtures/b.json": "{}"},
+        ),
+    ):
+        for rel, body in files.items():
+            path = root / "evals" / "mocks" / "servicenow" / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body)
+
+    assert verify.mock_changes(copy, plugin) == [
+        "evals/mocks/servicenow/_tools.json is stale",
+        "evals/mocks/servicenow/fixtures/b.json would be added",
+    ]
+    assert verify.mock_changes(plugin, plugin) == []
+
+
 def test_offline_server_env_drops_settings_and_dotenv() -> None:
     env = verify.offline_server_env(
         {"SERVICENOW_API_KEY": "real", "MCP_STATIC_TOKENS": "t", "PATH": "/bin"}

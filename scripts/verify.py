@@ -708,6 +708,20 @@ def _copy_plugin(plugin: Path, copy: Path) -> None:
     shutil.copytree(plugin, copy, ignore=ignore)
 
 
+def mock_changes(copy: Path, plugin: Path) -> List[str]:
+    """What regenerating evals/mocks in ``copy`` would add to or change in ``plugin``, as committed."""
+    changed: List[str] = []
+    mocks = copy / "evals" / "mocks"
+    for new in sorted(p for p in mocks.rglob("*") if p.is_file()):
+        rel = new.relative_to(copy).as_posix()
+        committed = plugin / rel
+        if not committed.is_file():
+            changed.append(f"{rel} would be added")
+        elif committed.read_bytes() != new.read_bytes():
+            changed.append(f"{rel} is stale")
+    return changed
+
+
 def check_eval_mocks() -> Outcome:
     """Regenerate each plugin's mocks in a copy; nothing under evals/mocks may change or appear."""
     env = scrubbed_env(os.environ)
@@ -729,14 +743,7 @@ def check_eval_mocks() -> Outcome:
                 problems.append(f"{label}: --eval-mocks failed (exit {code})")
                 output.append(f"$ --eval-mocks {label}\n{out}")
                 continue
-            changed = []
-            for new in sorted(p for p in mocks.rglob("*") if p.is_file()):
-                rel = new.relative_to(copy).as_posix()
-                committed = plugin / rel
-                if not committed.is_file():
-                    changed.append(f"{rel} would be added")
-                elif committed.read_bytes() != new.read_bytes():
-                    changed.append(f"{rel} is stale")
+            changed = mock_changes(copy, plugin)
             if changed:
                 problems.append(f"{label}: " + ", ".join(changed))
             else:
@@ -820,6 +827,11 @@ def check_result_size() -> Outcome:
 # --- live checks --------------------------------------------------------------------------
 
 
+def failure_tail(text: str, redact: Callable[[str], str], chars: int = 1500) -> str:
+    """The end of a failing result, redacted first: a value cut in half by the slice would escape redaction."""
+    return redact(text)[-chars:]
+
+
 def live_checks(env: Mapping[str, str]) -> List[Tuple[str, Callable[[], Outcome]]]:
     problem = live_env_problem(env)
     if problem:
@@ -876,7 +888,7 @@ def live_checks(env: Mapping[str, str]) -> List[Tuple[str, Callable[[], Outcome]
         evidence = redact(
             f"get_table_schema(table_name={SIZE_TABLE!r}) live: {evidence}"
         )
-        return passed, evidence, "" if passed else redact(text)[-1500:]
+        return passed, evidence, "" if passed else failure_tail(text, redact)
 
     return [("live-check", check), ("live-smoke", smoke), ("live-result-size", size)]
 
