@@ -111,7 +111,10 @@ class TestTableTools:
             assert data["hierarchy"][:2] == ["incident", "task"]
             by_name = {f["name"]: f for f in data["fields"]}
             assert by_name["number"]["defined_in"] == "task"
-            assert by_name["number"]["mandatory"] in ("true", "false")
+            # Compact fields: mandatory only when true, no max_length.
+            assert by_name["number"].get("mandatory", True) is True
+            assert "max_length" not in by_name["number"]
+            assert "defined_in" not in by_name.get("caller_id", {})
 
     @pytest.mark.asyncio
     async def test_audit_line_written(self, tmp_path) -> None:

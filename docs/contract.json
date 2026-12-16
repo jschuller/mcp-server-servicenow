@@ -733,7 +733,7 @@
     {
       "name": "get_table_schema",
       "title": "Get Table Schema",
-      "description": "Get the data dictionary (field definitions) for a ServiceNow table, including inherited fields",
+      "description": "Get the data dictionary (field definitions) for a ServiceNow table, including inherited fields.\n\nThe result is compact. Each field has name, label and type. A reference\nfield also has reference (the table it points to). mandatory: true is set\nonly on mandatory fields, and defined_in only on fields inherited from a\nparent table (hierarchy lists the parents). Use search= to find one field,\nfor example a field the user names by its label: for \"Effective number\",\nuse search=\"effective\". Use search= also when the result says truncated.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -744,7 +744,7 @@
           },
           "limit": {
             "default": 200,
-            "description": "Maximum number of fields to return (own fields first, then inherited)",
+            "description": "Maximum number of fields to return (own fields first, then inherited). With search, the maximum number of matches",
             "maximum": 1000,
             "minimum": 1,
             "type": "integer"
@@ -753,6 +753,19 @@
             "default": true,
             "description": "Include fields inherited from parent tables (e.g. cmdb_ci fields on cmdb_ci_server)",
             "type": "boolean"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Return only the fields whose name or label contains this text, in any case (e.g. 'effective' finds task_effective_number, label Effective number)"
           }
         },
         "required": [
@@ -773,18 +786,18 @@
           "field_count": {
             "type": "integer"
           },
+          "truncated": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
           "fields": {
             "items": {
               "additionalProperties": true,
               "type": "object"
             },
             "type": "array"
-          },
-          "truncated": {
-            "type": "boolean"
-          },
-          "note": {
-            "type": "string"
           }
         },
         "required": [
@@ -1643,7 +1656,7 @@
     {
       "name": "table_schema",
       "uriTemplate": "servicenow://schema/{table_name}",
-      "description": "Field definitions (name, type, label, mandatory, reference, defined_in) for a ServiceNow table including inherited fields. Avoids repeated get_table_schema tool calls.",
+      "description": "Compact field definitions for a ServiceNow table including inherited fields: name, label and type, plus reference, mandatory (only when true) and defined_in (only on inherited fields). Avoids repeated get_table_schema tool calls.",
       "mimeType": "application/json",
       "_meta": {
         "fastmcp": {

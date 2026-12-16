@@ -1,5 +1,7 @@
 """fetch_table_schema: super_class walk, child-first budget, graceful degradation."""
 
+import json
+from pathlib import Path
 from typing import Any, Dict, List
 from unittest.mock import Mock
 
@@ -85,7 +87,13 @@ def test_hierarchy_walk_and_child_first(monkeypatch) -> None:
         "number",
         "short_description",
     ]
-    assert {f["defined_in"] for f in result["fields"]} == {"incident", "task"}
+    # defined_in only on inherited fields; own fields leave it out.
+    assert [f.get("defined_in") for f in result["fields"]] == [
+        None,
+        None,
+        "task",
+        "task",
+    ]
     assert result["field_count"] == 4 and "truncated" not in result
     dictionary_calls = [c for c in mock.calls if c[0].endswith("/sys_dictionary")]
     assert [c[1]["sysparm_limit"] for c in dictionary_calls] == [200, 198]
@@ -163,11 +171,14 @@ async def test_tool_and_resource_share_shape(monkeypatch) -> None:
     data = tool.structured_content
     assert data["hierarchy"] == via_resource["hierarchy"] == ["incident", "task"]
     assert data["fields"][1]["defined_in"] == "task"
+    assert data == via_resource
+    # Same key order in both: fields last.
     assert (
-        set(data)
-        == set(via_resource)
-        == {"table", "hierarchy", "field_count", "fields"}
+        list(data)
+        == list(via_resource)
+        == ["table", "hierarchy", "field_count", "fields"]
     )
+    assert list(json.loads(tool.content[0].text)) == list(data)
 
 
 def test_dictionary_refusal_names_the_role(monkeypatch) -> None:
@@ -199,3 +210,313 @@ def test_an_unreadable_parent_is_noted(monkeypatch, parent) -> None:
     result = fetch_table_schema("incident", limit=50, timeout=30, api_url=API)
     assert result["hierarchy"] == ["incident"]
     assert "Parent tables could not be read" in result["note"]
+
+
+# --- The default result fits a 10,000-character client cut --------------------
+#
+# StarShell (WorkArena) cuts every tool result at 10,000 characters. The real
+# change_request dictionary (43 own fields, 70 from task) came back at about
+# 30 KB, so the task fields never reached the model. These tests replay real
+# base-system sys_dictionary rows (tests/fixtures) through the MCP client.
+
+FIXTURES = Path(__file__).parent / "fixtures"
+CLIENT_CUT = 10_000
+EXAMPLE_HOST = "https://example.service-now.com/api/now/table"
+
+
+def _fixture(table: str) -> Dict[str, Any]:
+    return json.loads(
+        (FIXTURES / f"sys_dictionary_{table}.json").read_text(encoding="utf-8")
+    )
+
+
+def _linked(row: Dict[str, Any]) -> Dict[str, Any]:
+    """The row as the Table API sends it without sysparm_exclude_reference_link."""
+    row = dict(row)
+    row["internal_type"] = {
+        "link": f"{EXAMPLE_HOST}/sys_glide_object?name={row['internal_type']}",
+        "value": row["internal_type"],
+    }
+    if row["reference"]:
+        row["reference"] = {
+            "link": f"{EXAMPLE_HOST}/sys_db_object?name={row['reference']}",
+            "value": row["reference"],
+        }
+    return row
+
+
+def _fixture_sn(table: str, *, honour_exclude: bool = True) -> Mock:
+    """make_sn_request from a fixture: sys_db_object walks its hierarchy, and
+    sys_dictionary returns its rows table by table, with {link, value}
+    references unless the caller sends sysparm_exclude_reference_link=true."""
+    fixture = _fixture(table)
+    hierarchy: List[str] = fixture["hierarchy"]
+    by_table: Dict[str, List[Dict[str, Any]]] = fixture["sys_dictionary_rows_by_table"]
+    calls: List[tuple] = []
+
+    def parent_of(name: str) -> str:
+        i = hierarchy.index(name)
+        return f"ID_{hierarchy[i + 1]}" if i + 1 < len(hierarchy) else ""
+
+    def fake(method, url, timeout, params=None, json_data=None):
+        params = dict(params or {})
+        calls.append((url, params))
+        if url.endswith("/sys_db_object"):
+            name = params["sysparm_query"].split("=", 1)[1]
+            return sn_response(
+                {"result": [{"name": name, "super_class": parent_of(name)}]}
+            )
+        if "/sys_db_object/ID_" in url:
+            name = url.rsplit("/ID_", 1)[1]
+            return sn_response(
+                {"result": {"name": name, "super_class": parent_of(name)}}
+            )
+        if url.endswith("/sys_dictionary"):
+            name = params["sysparm_query"].split("^", 1)[0].split("=", 1)[1]
+            rows = by_table.get(name, [])
+            plain = (
+                honour_exclude
+                and params.get("sysparm_exclude_reference_link") == "true"
+            )
+            if not plain:
+                rows = [_linked(r) for r in rows]
+            return sn_response({"result": rows[: int(params["sysparm_limit"])]})
+        raise AssertionError(f"unexpected call {url} {params}")
+
+    mock = Mock(side_effect=fake)
+    mock.calls = calls
+    return mock
+
+
+async def _call_schema(monkeypatch, table: str, mock: Mock, **arguments: Any) -> str:
+    """The text content block a client receives from get_table_schema."""
+    from fastmcp import Client
+
+    from servicenow_mcp.server import mcp
+    from tests.conftest import init_test_services
+
+    init_test_services()
+    monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
+    monkeypatch.setattr("servicenow_mcp.tools.system_tools.make_sn_request", mock)
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            "get_table_schema", {"table_name": table, **arguments}
+        )
+    text = result.content[0].text
+    assert json.loads(text) == result.structured_content
+    return text
+
+
+def _key_order(text: str) -> List[str]:
+    return list(json.loads(text))
+
+
+@pytest.mark.asyncio
+async def test_change_request_fits_the_client_cut(monkeypatch) -> None:
+    mock = _fixture_sn("change_request")
+    text = await _call_schema(monkeypatch, "change_request", mock)
+
+    assert len(text) < CLIENT_CUT, len(text)
+    data = json.loads(text)
+    assert data["hierarchy"] == ["change_request", "task"]
+    assert data["field_count"] == len(data["fields"]) == 113
+    assert "truncated" not in data and "note" not in data
+    for field in data["fields"]:
+        assert {"name", "label", "type"} <= set(field)
+        assert set(field) <= {
+            "name",
+            "label",
+            "type",
+            "reference",
+            "mandatory",
+            "defined_in",
+        }
+        assert isinstance(field["type"], str) and field["type"]
+    by_name = {f["name"]: f for f in data["fields"]}
+    assert by_name["task_effective_number"] == {
+        "name": "task_effective_number",
+        "label": "Effective number",
+        "type": "string",
+        "defined_in": "task",
+    }
+    # Own fields carry no defined_in; a reference names its table as a string.
+    assert "defined_in" not in by_name["std_change_producer_version"]
+    assert by_name["std_change_producer_version"]["reference"] == (
+        "std_change_producer_version"
+    )
+    assert '"link":' not in text and "https://" not in text
+    # Metadata first, so a client that cuts a long result still keeps it.
+    assert _key_order(text) == ["table", "hierarchy", "field_count", "fields"]
+    dictionary_calls = [c for c in mock.calls if c[0].endswith("/sys_dictionary")]
+    assert dictionary_calls
+    for _, params in dictionary_calls:
+        assert params["sysparm_exclude_reference_link"] == "true"
+        assert "max_length" not in params["sysparm_fields"]
+
+
+@pytest.mark.asyncio
+async def test_alm_hardware_inherits_from_alm_asset(monkeypatch) -> None:
+    text = await _call_schema(monkeypatch, "alm_hardware", _fixture_sn("alm_hardware"))
+
+    assert len(text) < CLIENT_CUT, len(text)
+    data = json.loads(text)
+    assert data["hierarchy"] == ["alm_hardware", "alm_asset"]
+    assert data["field_count"] == len(data["fields"]) == 76
+    by_name = {f["name"]: f for f in data["fields"]}
+    assert by_name["install_status"] == {
+        "name": "install_status",
+        "label": "State",
+        "type": "integer",
+        "defined_in": "alm_asset",
+    }
+    assert by_name["model"] == {
+        "name": "model",
+        "label": "Model",
+        "type": "reference",
+        "reference": "cmdb_model",
+        "mandatory": True,
+        "defined_in": "alm_asset",
+    }
+    assert by_name["eligible_for_refresh"] == {
+        "name": "eligible_for_refresh",
+        "label": "Eligible for refresh",
+        "type": "boolean",
+    }
+    # mandatory appears only where the dictionary says "true".
+    assert all(f.get("mandatory", True) is True for f in data["fields"])
+
+
+@pytest.mark.asyncio
+async def test_link_shaped_references_are_still_flattened(monkeypatch) -> None:
+    # An instance (or proxy) that ignores sysparm_exclude_reference_link.
+    mock = _fixture_sn("change_request", honour_exclude=False)
+    text = await _call_schema(monkeypatch, "change_request", mock)
+
+    assert '"link":' not in text and "https://" not in text
+    by_name = {f["name"]: f for f in json.loads(text)["fields"]}
+    assert by_name["std_change_producer_version"]["type"] == "reference"
+    assert by_name["std_change_producer_version"]["reference"] == (
+        "std_change_producer_version"
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "search, expected",
+    [
+        ("effective", "task_effective_number"),  # by name
+        ("EFFECTIVE NUMBER", "task_effective_number"),  # by label, any case
+    ],
+)
+async def test_search_finds_a_field_by_name_or_label(
+    monkeypatch, search: str, expected: str
+) -> None:
+    mock = _fixture_sn("change_request")
+    text = await _call_schema(
+        monkeypatch, "change_request", mock, search=search, limit=5
+    )
+
+    data = json.loads(text)
+    names = [f["name"] for f in data["fields"]]
+    assert expected in names
+    assert data["field_count"] == len(names)
+    needle = search.lower()
+    for field in data["fields"]:
+        assert needle in field["name"].lower() or needle in field["label"].lower()
+    assert "truncated" not in data
+    # The whole hierarchy is read, whatever limit says; limit applies to matches.
+    dictionary_calls = [c for c in mock.calls if c[0].endswith("/sys_dictionary")]
+    assert [c[1]["sysparm_limit"] for c in dictionary_calls] == [1000, 1000 - 43]
+
+
+@pytest.mark.asyncio
+async def test_search_by_label_finds_a_differently_named_field(monkeypatch) -> None:
+    text = await _call_schema(
+        monkeypatch, "alm_hardware", _fixture_sn("alm_hardware"), search="state"
+    )
+
+    by_name = {f["name"]: f for f in json.loads(text)["fields"]}
+    assert by_name["install_status"]["label"] == "State"
+    assert by_name["install_status"]["defined_in"] == "alm_asset"
+
+
+@pytest.mark.asyncio
+async def test_search_without_a_match_says_so(monkeypatch) -> None:
+    text = await _call_schema(
+        monkeypatch, "change_request", _fixture_sn("change_request"), search="zzqx"
+    )
+
+    data = json.loads(text)
+    assert data["fields"] == [] and data["field_count"] == 0
+    assert "zzqx" in data["note"]
+    assert _key_order(text) == ["table", "hierarchy", "field_count", "note", "fields"]
+
+
+@pytest.mark.asyncio
+async def test_search_cut_by_limit_is_flagged(monkeypatch) -> None:
+    text = await _call_schema(
+        monkeypatch,
+        "change_request",
+        _fixture_sn("change_request"),
+        search="date",
+        limit=2,
+    )
+
+    data = json.loads(text)
+    assert data["field_count"] == len(data["fields"]) == 2
+    assert data["truncated"] is True
+    assert "limit" in data["note"]
+
+
+@pytest.mark.asyncio
+async def test_a_limit_cut_points_to_search(monkeypatch) -> None:
+    text = await _call_schema(
+        monkeypatch, "change_request", _fixture_sn("change_request"), limit=5
+    )
+
+    data = json.loads(text)
+    assert data["field_count"] == len(data["fields"]) == 5
+    assert data["truncated"] is True
+    assert "search=" in data["note"] and "limit" in data["note"]
+    assert _key_order(text) == [
+        "table",
+        "hierarchy",
+        "field_count",
+        "truncated",
+        "note",
+        "fields",
+    ]
+
+
+def test_blank_search_is_no_search(monkeypatch) -> None:
+    mock = _fixture_sn("change_request")
+    monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
+
+    result = fetch_table_schema(
+        "change_request", limit=200, timeout=30, api_url=API, search="  "
+    )
+
+    assert result["field_count"] == 113
+    dictionary_calls = [c for c in mock.calls if c[0].endswith("/sys_dictionary")]
+    assert dictionary_calls[0][1]["sysparm_limit"] == 200
+
+
+def test_refused_walk_and_limit_cut_keep_both_notes(monkeypatch) -> None:
+    mock = _fake_sn(
+        incident_fields=["a", "b", "c"], task_fields=["d"], db_object_error=True
+    )
+    monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
+
+    result = fetch_table_schema("incident", limit=2, timeout=30, api_url=API)
+
+    assert result["truncated"] is True
+    assert "Parent tables could not be read" in result["note"]
+    assert "search=" in result["note"]
+    assert list(result) == [
+        "table",
+        "hierarchy",
+        "field_count",
+        "truncated",
+        "note",
+        "fields",
+    ]

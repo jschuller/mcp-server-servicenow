@@ -5,12 +5,19 @@ resource. ServiceNow stores each table's *own* columns under its name in
 ``sys_dictionary``; inherited columns (``incident`` → ``task``) live under the
 parent. Without walking ``sys_db_object.super_class`` an ``incident`` schema
 looks like it has no ``number`` or ``short_description``.
+
+The result is compact: clients such as ServiceNow's StarShell cut a tool
+result at 10,000 characters, and a large table's full dictionary (change_request
+has 113 fields) would lose its inherited fields there. Each field carries
+name, label and type; reference, mandatory and defined_in appear only when
+they say something. The metadata keys come before ``fields``, so a client that
+cuts the text still keeps them.
 """
 
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from servicenow_mcp.utils.http import (
     ServiceNowAPIError,
@@ -22,9 +29,10 @@ from servicenow_mcp.utils.http import (
 logger = logging.getLogger(__name__)
 
 MAX_DEPTH = 10
-DICTIONARY_FIELDS = (
-    "name,element,column_label,internal_type,max_length,mandatory,reference"
-)
+DICTIONARY_FIELDS = "name,element,column_label,internal_type,mandatory,reference"
+# Rows read across the hierarchy when search= filters them: search looks at
+# every field, so its read does not stop at limit.
+SEARCH_BUDGET = 1000
 
 
 def _reference_value(value: Any) -> str:
@@ -92,6 +100,27 @@ def _walk_hierarchy(
     return chain, False
 
 
+def _field(row: Dict[str, Any], defined_in: str, table_name: str) -> Dict[str, Any]:
+    """One compact field: keys that say nothing are left out."""
+    field: Dict[str, Any] = {
+        "name": row.get("element"),
+        "label": row.get("column_label") or "",
+        "type": _reference_value(row.get("internal_type")),
+    }
+    reference = _reference_value(row.get("reference"))
+    if reference:
+        field["reference"] = reference
+    if str(row.get("mandatory")).lower() == "true":
+        field["mandatory"] = True
+    if defined_in != table_name:
+        field["defined_in"] = defined_in
+    return field
+
+
+def _matches(field: Dict[str, Any], needle: str) -> bool:
+    return needle in str(field["name"]).lower() or needle in str(field["label"]).lower()
+
+
 def fetch_table_schema(
     table_name: str,
     *,
@@ -99,15 +128,21 @@ def fetch_table_schema(
     timeout: int,
     api_url: str,
     include_inherited: bool = True,
+    search: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Return ``{"table", "hierarchy", "field_count", "fields"[, "truncated"]}``.
+    """Return ``{"table", "hierarchy", "field_count"[, "truncated"][, "note"], "fields"}``.
 
     Each table in the hierarchy is queried separately, direct table first,
     with a shrinking budget so inherited columns never crowd out the table's
-    own columns when ``limit`` is reached.
+    own columns when ``limit`` is reached. With ``search``, up to
+    ``SEARCH_BUDGET`` rows are read across the hierarchy, the fields whose
+    name or label contains ``search`` (any case) are kept, and ``limit``
+    applies to those.
     """
     from servicenow_mcp.server import make_sn_request
 
+    term = (search or "").strip()
+    needle = term.lower()
     hierarchy, walk_refused = (
         _walk_hierarchy(api_url, table_name, timeout)
         if include_inherited
@@ -115,12 +150,12 @@ def fetch_table_schema(
     )
 
     fields: List[Dict[str, Any]] = []
-    truncated = False
-    remaining = limit
+    budget_hit = False
+    remaining = SEARCH_BUDGET if needle else limit
     url = build_url(api_url, "table", "sys_dictionary")
     for table in hierarchy:
         if remaining <= 0:
-            truncated = True
+            budget_hit = True
             break
         try:
             response = make_sn_request(
@@ -131,6 +166,9 @@ def fetch_table_schema(
                     "sysparm_query": f"name={table}^internal_type!=collection",
                     "sysparm_fields": DICTIONARY_FIELDS,
                     "sysparm_limit": remaining,
+                    # internal_type and reference as plain names, not
+                    # {"link": "https://<instance>/...", "value": ...}
+                    "sysparm_exclude_reference_link": "true",
                 },
             )
         except ServiceNowAPIError as exc:
@@ -148,36 +186,58 @@ def fetch_table_schema(
             if not row.get("element"):
                 continue
             fields.append(
-                {
-                    "name": row.get("element"),
-                    "label": row.get("column_label"),
-                    "type": row.get("internal_type"),
-                    "max_length": row.get("max_length"),
-                    "mandatory": row.get("mandatory"),
-                    "reference": row.get("reference"),
-                    "defined_in": row.get("name") or table,
-                }
+                _field(row, _reference_value(row.get("name")) or table, table_name)
             )
             kept += 1
         if len(rows) >= remaining:
             # The server capped this page; anything further down the
             # hierarchy (or on this table) did not fit the budget.
-            truncated = True
+            budget_hit = True
             remaining = 0
         else:
             remaining -= kept
+
+    notes: List[str] = []
+    if walk_refused:
+        notes.append(
+            "Parent tables could not be read (sys_db_object unavailable), so the "
+            "hierarchy may be incomplete and inherited fields are missing."
+        )
+    truncated = budget_hit
+    if needle:
+        matches = [f for f in fields if _matches(f, needle)]
+        if budget_hit:
+            notes.append(
+                f"Only the first {SEARCH_BUDGET} fields were searched, so some "
+                "matches may be missing."
+            )
+        if not matches:
+            notes.append(
+                f"No field name or label contains {term!r}. Try a shorter "
+                "search, or leave search out to list the fields."
+            )
+        elif len(matches) > limit:
+            truncated = True
+            notes.append(
+                f"{len(matches)} fields match; the first {limit} are shown. "
+                "Use a longer search, or raise limit."
+            )
+        fields = matches[:limit]
+    elif budget_hit:
+        notes.append(
+            f"Only the first {len(fields)} fields are shown (limit={limit}). "
+            "To find a field by name or label, pass search= with part of it, "
+            "or raise limit."
+        )
 
     result: Dict[str, Any] = {
         "table": table_name,
         "hierarchy": hierarchy,
         "field_count": len(fields),
-        "fields": fields,
     }
     if truncated:
         result["truncated"] = True
-    if walk_refused:
-        result["note"] = (
-            "Parent tables could not be read (sys_db_object unavailable), so the "
-            "hierarchy may be incomplete and inherited fields are missing."
-        )
+    if notes:
+        result["note"] = " ".join(notes)
+    result["fields"] = fields
     return result

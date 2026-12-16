@@ -81,7 +81,7 @@ def get_table_schema(
         Field(
             ge=1,
             le=1000,
-            description="Maximum number of fields to return (own fields first, then inherited)",
+            description="Maximum number of fields to return (own fields first, then inherited). With search, the maximum number of matches",
         ),
     ] = 200,
     include_inherited: Annotated[
@@ -90,8 +90,23 @@ def get_table_schema(
             description="Include fields inherited from parent tables (e.g. cmdb_ci fields on cmdb_ci_server)"
         ),
     ] = True,
+    search: Annotated[
+        Optional[str],
+        Field(
+            max_length=80,
+            description="Return only the fields whose name or label contains this text, in any case (e.g. 'effective' finds task_effective_number, label Effective number)",
+        ),
+    ] = None,
 ) -> TableSchema:
-    """Get the data dictionary (field definitions) for a ServiceNow table, including inherited fields"""
+    """Get the data dictionary (field definitions) for a ServiceNow table, including inherited fields.
+
+    The result is compact. Each field has name, label and type. A reference
+    field also has reference (the table it points to). mandatory: true is set
+    only on mandatory fields, and defined_in only on fields inherited from a
+    parent table (hierarchy lists the parents). Use search= to find one field,
+    for example a field the user names by its label: for "Effective number",
+    use search="effective". Use search= also when the result says truncated.
+    """
     config = get_config()
     return cast(
         TableSchema,
@@ -101,6 +116,7 @@ def get_table_schema(
             timeout=config.timeout,
             api_url=config.api_url,
             include_inherited=include_inherited,
+            search=search,
         ),
     )
 

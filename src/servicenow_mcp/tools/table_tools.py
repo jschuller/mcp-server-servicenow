@@ -330,8 +330,9 @@ def list_warning(
     if ignored or unknown:
         parts.append(
             "To find the real column name, call get_table_schema on the table "
-            "that holds it (it needs personalize_dictionary), or read one row "
-            "without fields= to see the readable columns."
+            "that holds it with search= set to part of the name or label (it "
+            "needs personalize_dictionary), or read one row without fields= to "
+            "see the readable columns."
         )
     return " ".join(parts) or None
 

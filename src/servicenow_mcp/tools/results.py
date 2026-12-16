@@ -73,13 +73,15 @@ class UpdateSetChangeList(TypedDict):
     note: NotRequired[str]
 
 
+# FastMCP writes the text block in this order: fields last, so a client that
+# cuts a long result at a character limit keeps the metadata and the note.
 class TableSchema(TypedDict):
     table: str
     hierarchy: List[str]
     field_count: int
-    fields: List[Row]
     truncated: NotRequired[bool]
     note: NotRequired[str]
+    fields: List[Row]
 
 
 class ReferenceGroup(TypedDict):
@@ -126,7 +128,10 @@ LIST_KEYS: Dict[str, ListKey] = {
         "changes", False, "count", "read the changes with list_records and fields="
     ),
     "get_table_schema": ListKey(
-        "fields", False, "field_count", "lower limit= or set include_inherited=false"
+        "fields",
+        False,
+        "field_count",
+        "lower limit=, pass search=, or set include_inherited=false",
     ),
     "find_references": ListKey("groups", False, None, "lower limit="),
 }
