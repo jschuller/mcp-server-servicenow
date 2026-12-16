@@ -26,6 +26,8 @@ class RecordList(TypedDict):
     truncated: NotRequired[bool]
     note: NotRequired[str]
     next_offset: NotRequired[int]
+    list_url: NotRequired[str]
+    list_url_note: NotRequired[str]
 
 
 # "class" is a keyword, so this one is spelled the functional way.
