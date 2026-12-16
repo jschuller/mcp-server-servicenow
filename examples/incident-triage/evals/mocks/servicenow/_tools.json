@@ -3,7 +3,7 @@
     {
       "name": "aggregate_records",
       "title": "Aggregate Records",
-      "description": "Aggregate records using COUNT, AVG, MIN, MAX, SUM with optional GROUP BY via the Stats API.\n\nIf the Stats API is refused (401) while list_records works, count with\nlist_records instead: the same query, fields=\"sys_id\", limit=1000, paging\nwith offset.",
+      "description": "Aggregate records using COUNT, AVG, MIN, MAX, SUM with optional GROUP BY via the Stats API.\n\nIf the Stats API is refused (401) while list_records works, count with\nlist_records instead: the same query, fields=\"sys_id\", limit=1000, paging\nwith offset. With query=, the result carries list_url, the list view with\nthat filter, like list_records.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -967,7 +967,7 @@
     {
       "name": "list_records",
       "title": "List Records",
-      "description": "List records from any ServiceNow table with optional filtering, field selection, and pagination",
+      "description": "List records from any ServiceNow table with optional filtering, field selection, and pagination.\n\nWith query= or order_by=, the result carries list_url: the instance's list\nview with the same filter and order, percent-encoded. Give that link when\nthe user wants one, rather than encoding a URL by hand.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1075,6 +1075,12 @@
           },
           "next_offset": {
             "type": "integer"
+          },
+          "list_url": {
+            "type": "string"
+          },
+          "list_url_note": {
+            "type": "string"
           }
         },
         "required": [

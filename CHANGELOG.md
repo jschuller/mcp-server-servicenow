@@ -3,6 +3,14 @@
 ## [Unreleased]
 
 ### Added
+- **`list_url` on `list_records` and `aggregate_records`**: with a query (or `order_by=`), the result
+  carries the instance's list view with that filter, percent-encoded whole, so the model can give a
+  link without encoding one by hand. In a WorkArena L1 filter-and-sort run (120 tasks), 3 of the 9
+  misses were hand-written links that broke the filter: unencoded spaces cut an OR filter short, and
+  `assigned_toISEMPTY` and `assignment_groupISEMPTY` lost their underscore, which the list ignores
+  as an unknown column. `list_url_note` flags a reference matched through the referenced record
+  (`caller_id.name=Fred Luddy`, 2 more misses): the list's own filter for "Caller is Fred Luddy" is
+  `caller_id=<sys_id>`, and the dot-walk also matches every other record with that name.
 - **`servicenow-cmdb` 2.2.0, workflow 7 "Governance coverage"**: principal classes, published
   Retire, Archive, Delete, Certification and Attestation policies per class, active retirement
   definitions, and the share of recently updated CIs with a managing group. These are the checks

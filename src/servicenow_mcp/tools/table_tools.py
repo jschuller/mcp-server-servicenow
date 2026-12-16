@@ -5,7 +5,8 @@ Provides CRUD operations on any ServiceNow table via /api/now/table/{table_name}
 
 import logging
 import re
-from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple
+from typing import Annotated, Any, Dict, Iterator, List, Literal, Optional, Tuple
+from urllib.parse import quote
 
 from pydantic import Field
 
@@ -129,22 +130,15 @@ _PSEUDO_FIELDS = frozenset({"variables", "sys_tags"})
 _MAX_QUERY_FIELDS = 50
 
 
-def query_field_names(query: Optional[str]) -> Tuple[List[str], int]:
-    """Return the field names an encoded query filters on, and how many terms
-    name no column.
+def _query_terms(query: Optional[str]) -> Iterator[str]:
+    """Yield the condition terms of an encoded query on its own table.
 
-    Field names keep their dot-walk; only the first 50 are returned. A term
-    that starts with an uppercase letter and is no keyword, such as
-    ``NameLIKEa``, matches no column, so the instance ignores the condition.
-    Only the number of such terms is returned: the warning never echoes them,
-    since query text may come from a record. Terms inside RLQUERY and SUBQUERY
-    blocks filter another table and are skipped, and so are catalog variables,
-    tags and any term the server can't parse.
+    Each term is trimmed and has its ^OR or ^NQ joiner removed. Terms inside
+    RLQUERY and SUBQUERY blocks filter another table and are skipped, and so
+    are keywords such as ORDERBY and bare joiners.
     """
-    names: List[str] = []
-    unknown = 0
     if not query:
-        return names, unknown
+        return
     depth = 0
     # "^^" is an escaped caret inside a value, not a separator. Its
     # placeholder is a private-use character: nothing trims it and no field
@@ -163,6 +157,24 @@ def query_field_names(query: Optional[str]) -> Tuple[List[str], int]:
             continue
         if depth or term.startswith(_QUERY_KEYWORDS):
             continue
+        yield term
+
+
+def query_field_names(query: Optional[str]) -> Tuple[List[str], int]:
+    """Return the field names an encoded query filters on, and how many terms
+    name no column.
+
+    Field names keep their dot-walk; only the first 50 are returned. A term
+    that starts with an uppercase letter and is no keyword, such as
+    ``NameLIKEa``, matches no column, so the instance ignores the condition.
+    Only the number of such terms is returned: the warning never echoes them,
+    since query text may come from a record. Terms inside RLQUERY and SUBQUERY
+    blocks filter another table and are skipped, and so are catalog variables,
+    tags and any term the server can't parse.
+    """
+    names: List[str] = []
+    unknown = 0
+    for term in _query_terms(query):
         field = _QUERY_FIELD_RE.match(term)
         if field:
             if not _PSEUDO_FIELDS.intersection(field.group(1).split(".")):
@@ -170,6 +182,52 @@ def query_field_names(query: Optional[str]) -> Tuple[List[str], int]:
         elif "A" <= term[0] <= "Z":
             unknown += 1
     return list(dict.fromkeys(names))[:_MAX_QUERY_FIELDS], unknown
+
+
+def list_url(api_url: str, table_name: str, query: str) -> str:
+    """The instance's list view of ``table_name`` filtered and sorted by ``query``.
+
+    The query is percent-encoded whole: an unencoded space ends a URL where it
+    is pasted, and a hand-encoded one is easy to get wrong (a dropped
+    underscore turns ``assigned_toISEMPTY`` into a column that doesn't exist,
+    which the list ignores).
+    """
+    instance = api_url[: -len("/api/now")] if api_url.endswith("/api/now") else api_url
+    return (
+        f"{instance}/{quote(table_name, safe='')}_list.do"
+        f"?sysparm_query={quote(query, safe='')}"
+    )
+
+
+# A dot-walk compared with "=", such as caller_id.name=Fred: the term matches
+# through the referenced record.
+_DOT_WALK_EQUALS_RE = re.compile(r"([a-z0-9_]+(?:\.[a-z0-9_]+)+)[\x00-\x20]*=(?!=)")
+
+
+def list_url_note(query: Optional[str]) -> Optional[str]:
+    """A note when ``query`` matches a reference through the referenced record.
+
+    The list filter a person builds for "Caller is Fred Luddy" is
+    ``caller_id=<sys_id>``. ``caller_id.name=Fred Luddy`` returns the same rows
+    only while one user has that name, and reads as a different filter. Field
+    names are echoed, values never: query text can come from a record.
+    """
+    names = []
+    for term in _query_terms(query):
+        match = _DOT_WALK_EQUALS_RE.match(term)
+        if match and not _PSEUDO_FIELDS.intersection(match.group(1).split(".")):
+            names.append(match.group(1))
+    names = list(dict.fromkeys(names))
+    if not names:
+        return None
+    return (
+        f"query= matches {_shown(names)} through the referenced record. The "
+        "list's own filter for a reference, such as Caller is <name>, compares "
+        "the reference: it is <field>=<sys_id> (<field>ISEMPTY when empty). It "
+        "matches one record where the dot-walk matches every record with that "
+        "value. For a link that reproduces the filter a person would build, "
+        "look up the sys_id and write the condition on the reference field."
+    )
 
 
 def _field_list(fields: str) -> List[str]:
@@ -440,7 +498,12 @@ def list_records(
     response_format: ResponseFormat = "detailed",
     display_value: DisplayValue = "false",
 ) -> RecordList:
-    """List records from any ServiceNow table with optional filtering, field selection, and pagination"""
+    """List records from any ServiceNow table with optional filtering, field selection, and pagination.
+
+    With query= or order_by=, the result carries list_url: the instance's list
+    view with the same filter and order, percent-encoded. Give that link when
+    the user wants one, rather than encoding a URL by hand.
+    """
     config = get_config()
 
     url = build_url(config.api_url, "table", table_name)
@@ -476,6 +539,13 @@ def list_records(
     note = display_note(display_value, result)
     if note:
         payload["display_note"] = note
+    if query_params.get("sysparm_query"):
+        payload["list_url"] = list_url(
+            config.api_url, table_name, query_params["sysparm_query"]
+        )
+        link_note = list_url_note(query)
+        if link_note:
+            payload["list_url_note"] = link_note
     return payload
 
 
@@ -605,7 +675,8 @@ def aggregate_records(
 
     If the Stats API is refused (401) while list_records works, count with
     list_records instead: the same query, fields="sys_id", limit=1000, paging
-    with offset.
+    with offset. With query=, the result carries list_url, the list view with
+    that filter, like list_records.
     """
     config = get_config()
 
@@ -635,6 +706,14 @@ def aggregate_records(
     result = data.get("result", {})
     # Stats API returns a list when group_by is used, but a dict otherwise.
     # FastMCP requires tool return values to be dicts.
-    if isinstance(result, list):
-        return {"count": len(result), "groups": result}
-    return result
+    payload = (
+        {"count": len(result), "groups": result}
+        if isinstance(result, list)
+        else dict(result)
+    )
+    if query:
+        payload["list_url"] = list_url(config.api_url, table_name, query)
+        link_note = list_url_note(query)
+        if link_note:
+            payload["list_url_note"] = link_note
+    return payload
