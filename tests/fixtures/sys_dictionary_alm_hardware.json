@@ -1,0 +1,698 @@
+{
+ "_source": "Base-system sys_dictionary rows for alm_hardware and its parents, as the Table API returns them with sysparm_exclude_reference_link=true. Read from a ServiceNow PDI on 2026-12-16 (Brazil family); no instance-specific values.",
+ "table": "alm_hardware",
+ "hierarchy": [
+  "alm_hardware",
+  "alm_asset"
+ ],
+ "sys_dictionary_rows_by_table": {
+  "alm_hardware": [
+   {
+    "name": "alm_hardware",
+    "element": "eligible_for_refresh",
+    "column_label": "Eligible for refresh",
+    "internal_type": "boolean",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_hardware",
+    "element": "sys_id",
+    "column_label": "Sys ID",
+    "internal_type": "GUID",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": ""
+   }
+  ],
+  "alm_asset": [
+   {
+    "name": "alm_asset",
+    "element": "model",
+    "column_label": "Model",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "true",
+    "reference": "cmdb_model"
+   },
+   {
+    "name": "alm_asset",
+    "element": "assigned",
+    "column_label": "Assigned",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "life_cycle_stage",
+    "column_label": "Life Cycle Stage",
+    "internal_type": "reference",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": "life_cycle_stage"
+   },
+   {
+    "name": "alm_asset",
+    "element": "lease_id",
+    "column_label": "Lease contract",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "checked_out",
+    "column_label": "Checked out",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "pre_allocated",
+    "column_label": "Pre-allocated",
+    "internal_type": "boolean",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "retirement_date",
+    "column_label": "Scheduled retirement",
+    "internal_type": "glide_date",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "resale_price",
+    "column_label": "Resale price",
+    "internal_type": "price",
+    "max_length": "20",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "asset_tag",
+    "column_label": "Asset tag",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "support_group",
+    "column_label": "Support group",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "sys_user_group"
+   },
+   {
+    "name": "alm_asset",
+    "element": "purchase_date",
+    "column_label": "Purchased",
+    "internal_type": "glide_date",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "po_number",
+    "column_label": "PO number",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "due_in",
+    "column_label": "Due in",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "depreciation",
+    "column_label": "Depreciation",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "cmdb_depreciation"
+   },
+   {
+    "name": "alm_asset",
+    "element": "reserved_for",
+    "column_label": "Reserved for",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "sys_user"
+   },
+   {
+    "name": "alm_asset",
+    "element": "expenditure_type",
+    "column_label": "Expenditure type",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "sys_updated_by",
+    "column_label": "Updated by",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "sys_class_name",
+    "column_label": "Class",
+    "internal_type": "sys_class_name",
+    "max_length": "80",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "stockroom",
+    "column_label": "Stockroom",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "alm_stockroom"
+   },
+   {
+    "name": "alm_asset",
+    "element": "owned_by",
+    "column_label": "Owned by",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "sys_user"
+   },
+   {
+    "name": "alm_asset",
+    "element": "delivery_date",
+    "column_label": "Order received",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "gl_account",
+    "column_label": "GL account",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "quantity",
+    "column_label": "Quantity",
+    "internal_type": "integer",
+    "max_length": "40",
+    "mandatory": "true",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "residual_date",
+    "column_label": "Residual date",
+    "internal_type": "glide_date",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "acquisition_method",
+    "column_label": "Acquisition method",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "work_notes",
+    "column_label": "Work notes",
+    "internal_type": "journal_input",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "parent",
+    "column_label": "Parent",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "alm_asset"
+   },
+   {
+    "name": "alm_asset",
+    "element": "assigned_to",
+    "column_label": "Assigned to",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "sys_user"
+   },
+   {
+    "name": "alm_asset",
+    "element": "install_status",
+    "column_label": "State",
+    "internal_type": "integer",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "vendor",
+    "column_label": "Vendor",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "core_company"
+   },
+   {
+    "name": "alm_asset",
+    "element": "cost_center",
+    "column_label": "Cost center",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "cmn_cost_center"
+   },
+   {
+    "name": "alm_asset",
+    "element": "old_substatus",
+    "column_label": "Old substatus",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "depreciated_amount",
+    "column_label": "Depreciated amount",
+    "internal_type": "currency",
+    "max_length": "20",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "disposal_reason",
+    "column_label": "Disposal reason",
+    "internal_type": "string",
+    "max_length": "255",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "sys_created_by",
+    "column_label": "Created by",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "sys_mod_count",
+    "column_label": "Updates",
+    "internal_type": "integer",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "ci",
+    "column_label": "Configuration Item",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "cmdb_ci"
+   },
+   {
+    "name": "alm_asset",
+    "element": "model_component_id",
+    "column_label": "Model component",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "cmdb_m2m_model_component"
+   },
+   {
+    "name": "alm_asset",
+    "element": "managed_by",
+    "column_label": "Managed by",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "sys_user"
+   },
+   {
+    "name": "alm_asset",
+    "element": "install_date",
+    "column_label": "Installed",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "cost",
+    "column_label": "Cost",
+    "internal_type": "currency",
+    "max_length": "20",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "old_status",
+    "column_label": "Old status",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "depreciation_date",
+    "column_label": "Depreciation effective date",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "retired",
+    "column_label": "Retired date",
+    "internal_type": "glide_date",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "asset_function",
+    "column_label": "Asset function",
+    "internal_type": "choice",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "model_category",
+    "column_label": "Model category",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "true",
+    "reference": "cmdb_model_category"
+   },
+   {
+    "name": "alm_asset",
+    "element": "company",
+    "column_label": "Company",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "core_company"
+   },
+   {
+    "name": "alm_asset",
+    "element": "substatus",
+    "column_label": "Substate",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "justification",
+    "column_label": "Justification",
+    "internal_type": "string",
+    "max_length": "80",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "checked_in",
+    "column_label": "Checked in",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "active_to",
+    "column_label": "Active transfer order",
+    "internal_type": "boolean",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "salvage_value",
+    "column_label": "Salvage value",
+    "internal_type": "currency",
+    "max_length": "20",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "beneficiary",
+    "column_label": "Beneficiary",
+    "internal_type": "reference",
+    "max_length": "255",
+    "mandatory": "false",
+    "reference": "core_company"
+   },
+   {
+    "name": "alm_asset",
+    "element": "serial_number",
+    "column_label": "Serial number",
+    "internal_type": "string",
+    "max_length": "100",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "department",
+    "column_label": "Department",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "cmn_department"
+   },
+   {
+    "name": "alm_asset",
+    "element": "life_cycle_stage_status",
+    "column_label": "Life Cycle Stage Status",
+    "internal_type": "reference",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": "life_cycle_stage_status"
+   },
+   {
+    "name": "alm_asset",
+    "element": "warranty_expiration",
+    "column_label": "Warranty expiration",
+    "internal_type": "glide_date",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "due",
+    "column_label": "Due",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "skip_sync",
+    "column_label": "Skip sync",
+    "internal_type": "boolean",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "request_line",
+    "column_label": "Request line",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "sc_req_item"
+   },
+   {
+    "name": "alm_asset",
+    "element": "resold_value",
+    "column_label": "Resold value",
+    "internal_type": "currency",
+    "max_length": "20",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "sys_id",
+    "column_label": "Sys ID",
+    "internal_type": "GUID",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "display_name",
+    "column_label": "Display name",
+    "internal_type": "string",
+    "max_length": "255",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "location",
+    "column_label": "Location",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "cmn_location"
+   },
+   {
+    "name": "alm_asset",
+    "element": "supported_by",
+    "column_label": "Supported by",
+    "internal_type": "reference",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": "sys_user"
+   },
+   {
+    "name": "alm_asset",
+    "element": "order_date",
+    "column_label": "Ordered",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "invoice_number",
+    "column_label": "Invoice number",
+    "internal_type": "string",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "comments",
+    "column_label": "Comments",
+    "internal_type": "string",
+    "max_length": "4000",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "residual",
+    "column_label": "Residual value",
+    "internal_type": "currency",
+    "max_length": "20",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "sys_domain",
+    "column_label": "Domain",
+    "internal_type": "domain_id",
+    "max_length": "32",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "product_instance_id",
+    "column_label": "Product instance identifier",
+    "internal_type": "string",
+    "max_length": "255",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "sys_created_on",
+    "column_label": "Created",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "sys_updated_on",
+    "column_label": "Updated",
+    "internal_type": "glide_date_time",
+    "max_length": "40",
+    "mandatory": "false",
+    "reference": ""
+   },
+   {
+    "name": "alm_asset",
+    "element": "sys_domain_path",
+    "column_label": "Domain Path",
+    "internal_type": "domain_path",
+    "max_length": "255",
+    "mandatory": "false",
+    "reference": ""
+   }
+  ]
+ }
+}
