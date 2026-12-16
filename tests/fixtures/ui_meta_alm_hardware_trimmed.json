@@ -1,0 +1,975 @@
+{
+ "_source": "GET /api/now/ui/meta/alm_hardware (the web UI's form metadata, not a documented REST API) by an identity with itil, snc_read_only and personalize_dictionary but not personalize_choices, as a ServiceNow PDI answered it on 2026-12-16 (Brazil family): HTTP status and body, with result.columns trimmed to 4 columns.",
+ "status": 200,
+ "body": {
+  "result": {
+   "columns": {
+    "install_status": {
+     "filterable": true,
+     "canmatch": true,
+     "cangroup": true,
+     "label": "State",
+     "type": "choice",
+     "max_unit": "days",
+     "mandatory": false,
+     "default": "",
+     "base_type": "string",
+     "read_only": false,
+     "hint": "Current lifecycle state of this asset",
+     "name": "install_status",
+     "choice_type": 3,
+     "column_type": "element",
+     "choices": [
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         ""
+        ],
+        "dependent_values_map": {
+         "": "On order"
+        }
+       },
+       "label": "On order",
+       "sequence": 1,
+       "used": false,
+       "selected": false,
+       "rawLabel": "On order",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "2"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         ""
+        ],
+        "dependent_values_map": {
+         "": "In stock"
+        }
+       },
+       "label": "In stock",
+       "sequence": 2,
+       "used": false,
+       "selected": false,
+       "rawLabel": "In stock",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "6"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         ""
+        ],
+        "dependent_values_map": {
+         "": "In transit"
+        }
+       },
+       "label": "In transit",
+       "sequence": 3,
+       "used": false,
+       "selected": false,
+       "rawLabel": "In transit",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "9"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         ""
+        ],
+        "dependent_values_map": {
+         "": "In use"
+        }
+       },
+       "label": "In use",
+       "sequence": 4,
+       "used": false,
+       "selected": false,
+       "rawLabel": "In use",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "1"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         ""
+        ],
+        "dependent_values_map": {
+         "": "Consumed"
+        }
+       },
+       "label": "Consumed",
+       "sequence": 5,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Consumed",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "10"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         ""
+        ],
+        "dependent_values_map": {
+         "": "In maintenance"
+        }
+       },
+       "label": "In maintenance",
+       "sequence": 6,
+       "used": false,
+       "selected": false,
+       "rawLabel": "In maintenance",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "3"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         ""
+        ],
+        "dependent_values_map": {
+         "": "Retired"
+        }
+       },
+       "label": "Retired",
+       "sequence": 7,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Retired",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "7"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         ""
+        ],
+        "dependent_values_map": {
+         "": "Missing"
+        }
+       },
+       "label": "Missing",
+       "sequence": 8,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Missing",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "8"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         ""
+        ],
+        "dependent_values_map": {
+         "": "Build"
+        }
+       },
+       "label": "Build",
+       "sequence": 9,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Build",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "11"
+      }
+     ],
+     "internal_type": "integer",
+     "cansort": true,
+     "max_length": 40
+    },
+    "substatus": {
+     "filterable": true,
+     "canmatch": true,
+     "cangroup": true,
+     "label": "Substate",
+     "type": "choice",
+     "max_unit": "days",
+     "mandatory": false,
+     "default": "",
+     "base_type": "string",
+     "read_only": false,
+     "hint": "Current substate of the asset. The available substates depend on the selected state.",
+     "name": "substatus",
+     "attributes": "edge_encryption_enabled=true",
+     "choice_type": 1,
+     "column_type": "element",
+     "choices": [
+      {
+       "label": "-- None --",
+       "sequence": -1,
+       "used": false,
+       "selected": false,
+       "rawLabel": "-- None --",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": ""
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "6",
+         "9"
+        ],
+        "dependent_values_map": {
+         "6": "Available",
+         "9": "Available"
+        }
+       },
+       "label": "Available",
+       "sequence": 1,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Available",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "available"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "7"
+        ],
+        "dependent_values_map": {
+         "7": "Disposed"
+        }
+       },
+       "label": "Disposed",
+       "sequence": 1,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Disposed",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "disposed"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "8"
+        ],
+        "dependent_values_map": {
+         "8": "Lost"
+        }
+       },
+       "label": "Lost",
+       "sequence": 1,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Lost",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "lost"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "1"
+        ],
+        "dependent_values_map": {
+         "1": "Pending fulfillment"
+        }
+       },
+       "label": "Pending fulfillment",
+       "sequence": 1,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Pending fulfillment",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "pending_fulfillment"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "1"
+        ],
+        "dependent_values_map": {
+         "1": "Pending retirement"
+        }
+       },
+       "label": "Pending retirement",
+       "sequence": 2,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Pending retirement",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "pending_retirement"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "6",
+         "9"
+        ],
+        "dependent_values_map": {
+         "6": "Reserved",
+         "9": "Reserved"
+        }
+       },
+       "label": "Reserved",
+       "sequence": 2,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Reserved",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "reserved"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "7"
+        ],
+        "dependent_values_map": {
+         "7": "Sold"
+        }
+       },
+       "label": "Sold",
+       "sequence": 2,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Sold",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "sold"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "8"
+        ],
+        "dependent_values_map": {
+         "8": "Stolen"
+        }
+       },
+       "label": "Stolen",
+       "sequence": 2,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Stolen",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "stolen"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "6",
+         "9"
+        ],
+        "dependent_values_map": {
+         "6": "Defective",
+         "9": "Defective"
+        }
+       },
+       "label": "Defective",
+       "sequence": 3,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Defective",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "defective"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "7"
+        ],
+        "dependent_values_map": {
+         "7": "Donated"
+        }
+       },
+       "label": "Donated",
+       "sequence": 3,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Donated",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "donated"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "1"
+        ],
+        "dependent_values_map": {
+         "1": "End of support"
+        }
+       },
+       "label": "End of support",
+       "sequence": 3,
+       "used": false,
+       "selected": false,
+       "rawLabel": "End of support",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "end_of_support"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "6",
+         "9"
+        ],
+        "dependent_values_map": {
+         "6": "Pending install",
+         "9": "Pending install"
+        }
+       },
+       "label": "Pending install",
+       "sequence": 4,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Pending install",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "pending_install"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "1",
+         "6"
+        ],
+        "dependent_values_map": {
+         "1": "Pending repair",
+         "6": "Pending repair"
+        }
+       },
+       "label": "Pending repair",
+       "sequence": 4,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Pending repair",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "pending_repair"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "7"
+        ],
+        "dependent_values_map": {
+         "7": "Vendor credit"
+        }
+       },
+       "label": "Vendor credit",
+       "sequence": 4,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Vendor credit",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "vendor_credit"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "1",
+         "6"
+        ],
+        "dependent_values_map": {
+         "1": "In repair",
+         "6": "In repair"
+        }
+       },
+       "label": "In repair",
+       "sequence": 5,
+       "used": false,
+       "selected": false,
+       "rawLabel": "In repair",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "in_repair"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "6",
+         "7",
+         "9"
+        ],
+        "dependent_values_map": {
+         "6": "Pending disposal",
+         "7": "Pending disposal",
+         "9": "Pending disposal"
+        }
+       },
+       "label": "Pending disposal",
+       "sequence": 5,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Pending disposal",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "pending_disposal"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "6",
+         "9"
+        ],
+        "dependent_values_map": {
+         "6": "Pending donation",
+         "9": "Pending donation"
+        }
+       },
+       "label": "Pending donation",
+       "sequence": 5,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Pending donation",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "pending_donation"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "1"
+        ],
+        "dependent_values_map": {
+         "1": "Is shutdown"
+        }
+       },
+       "label": "Is shutdown",
+       "sequence": 6,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Is shutdown",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "is_shutdown"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "6",
+         "9"
+        ],
+        "dependent_values_map": {
+         "6": "Pre-allocated",
+         "9": "Pre-allocated"
+        }
+       },
+       "label": "Pre-allocated",
+       "sequence": 6,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Pre-allocated",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "pre_allocated"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "6"
+        ],
+        "dependent_values_map": {
+         "6": "Pending transfer"
+        }
+       },
+       "label": "Pending transfer",
+       "sequence": 7,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Pending transfer",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "pending_transfer"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "7"
+        ],
+        "dependent_values_map": {
+         "7": "Lease return"
+        }
+       },
+       "label": "Lease return",
+       "sequence": 8,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Lease return",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "lease_return"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "6"
+        ],
+        "dependent_values_map": {
+         "6": "Pending evaluation"
+        }
+       },
+       "label": "Pending evaluation",
+       "sequence": 9,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Pending evaluation",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "pending_evaluation"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "6",
+         "7",
+         "9"
+        ],
+        "dependent_values_map": {
+         "6": "Pending resale",
+         "7": "Pending resale",
+         "9": "Pending resale"
+        }
+       },
+       "label": "Pending resale",
+       "sequence": 10,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Pending resale",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "pending_resale"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "7"
+        ],
+        "dependent_values_map": {
+         "7": "Obsolete"
+        }
+       },
+       "label": "Obsolete",
+       "sequence": 11,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Obsolete",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "obsolete"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "7"
+        ],
+        "dependent_values_map": {
+         "7": "RMA"
+        }
+       },
+       "label": "RMA",
+       "sequence": 12,
+       "used": false,
+       "selected": false,
+       "rawLabel": "RMA",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "rma"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "7"
+        ],
+        "dependent_values_map": {
+         "7": "Buy out"
+        }
+       },
+       "label": "Buy out",
+       "sequence": 13,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Buy out",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "buy_out"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "7"
+        ],
+        "dependent_values_map": {
+         "7": "Recalled"
+        }
+       },
+       "label": "Recalled",
+       "sequence": 14,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Recalled",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "recalled"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "6"
+        ],
+        "dependent_values_map": {
+         "6": "On hold"
+        }
+       },
+       "label": "On hold",
+       "sequence": 16,
+       "used": false,
+       "selected": false,
+       "rawLabel": "On hold",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "on_hold"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "6"
+        ],
+        "dependent_values_map": {
+         "6": "Legal hold"
+        }
+       },
+       "label": "Legal hold",
+       "sequence": 17,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Legal hold",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "legal_hold"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "6"
+        ],
+        "dependent_values_map": {
+         "6": "Quarantine"
+        }
+       },
+       "label": "Quarantine",
+       "sequence": 18,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Quarantine",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "quarantine"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "6"
+        ],
+        "dependent_values_map": {
+         "6": "Pending return"
+        }
+       },
+       "label": "Pending return",
+       "sequence": 19,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Pending return",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "pending_return"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "6"
+        ],
+        "dependent_values_map": {
+         "6": "Pending certificate"
+        }
+       },
+       "label": "Pending certificate",
+       "sequence": 20,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Pending certificate",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "pending_certificate"
+      },
+      {
+       "parameters": {
+        "name": "alm_asset",
+        "dependent_values": [
+         "6"
+        ],
+        "dependent_values_map": {
+         "6": "Test"
+        }
+       },
+       "label": "Test",
+       "sequence": 21,
+       "used": false,
+       "selected": false,
+       "rawLabel": "Test",
+       "missing": false,
+       "reference": false,
+       "image": "",
+       "value": "test"
+      }
+     ],
+     "internal_type": "string",
+     "cansort": true,
+     "max_length": 40
+    },
+    "asset_tag": {
+     "filterable": true,
+     "canmatch": true,
+     "cangroup": true,
+     "label": "Asset tag",
+     "type": "string",
+     "max_unit": "days",
+     "mandatory": false,
+     "default": "",
+     "base_type": "string",
+     "read_only": false,
+     "hint": "Barcode or tag used to track this asset",
+     "name": "asset_tag",
+     "attributes": "edge_encryption_enabled=true",
+     "column_type": "element",
+     "internal_type": "string",
+     "cansort": true,
+     "max_length": 40
+    },
+    "model_category": {
+     "filterable": true,
+     "reference_display_field": "name",
+     "reference_attributes": {
+      "display_field": "name",
+      "ref_ac_columns": [],
+      "ref_ac_columns_search": "",
+      "ref_ac_display_value": true,
+      "ref_auto_completer": ""
+     },
+     "canmatch": true,
+     "cangroup": true,
+     "label": "Model category",
+     "type": "reference",
+     "max_unit": "days",
+     "mandatory": true,
+     "reference": "cmdb_model_category",
+     "default": "",
+     "base_type": "GUID",
+     "read_only": false,
+     "hint": "Model category of the asset. Determines whether the asset is linked to a configuration item (CI).",
+     "name": "model_category",
+     "attributes": "encode_utf8=false,readonly_clickthrough=true",
+     "column_type": "element",
+     "internal_type": "reference",
+     "cansort": true,
+     "max_length": 32
+    }
+   }
+  }
+ }
+}

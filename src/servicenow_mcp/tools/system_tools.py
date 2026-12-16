@@ -106,6 +106,12 @@ def get_table_schema(
     parent table (hierarchy lists the parents). Use search= to find one field,
     for example a field the user names by its label: for "Effective number",
     use search="effective". Use search= also when the result says truncated.
+
+    With search=, a choice field also carries choices: its value and label
+    pairs in list order (when the result has at most 10 choice fields). To
+    filter on a choice field, use the value from choices, never a value
+    guessed from the label or its position. When the values could not be
+    read, choices_note says so.
     """
     config = get_config()
     return cast(

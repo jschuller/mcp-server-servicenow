@@ -1,0 +1,439 @@
+{
+ "_source": "sys_choice rows of a base-system PDI (Brazil), read-only identity with personalize_choices, 2026-12-16",
+ "query": "name=alm_asset^elementINinstall_status,substatus^inactive=false^language=en^ORDERBYelement^ORDERBYsequence",
+ "status": 200,
+ "rows": [
+  {
+   "dependent_value": "",
+   "sequence": "1",
+   "name": "alm_asset",
+   "label": "On order",
+   "value": "2",
+   "element": "install_status"
+  },
+  {
+   "dependent_value": "",
+   "sequence": "2",
+   "name": "alm_asset",
+   "label": "In stock",
+   "value": "6",
+   "element": "install_status"
+  },
+  {
+   "dependent_value": "",
+   "sequence": "3",
+   "name": "alm_asset",
+   "label": "In transit",
+   "value": "9",
+   "element": "install_status"
+  },
+  {
+   "dependent_value": "",
+   "sequence": "4",
+   "name": "alm_asset",
+   "label": "In use",
+   "value": "1",
+   "element": "install_status"
+  },
+  {
+   "dependent_value": "",
+   "sequence": "5",
+   "name": "alm_asset",
+   "label": "Consumed",
+   "value": "10",
+   "element": "install_status"
+  },
+  {
+   "dependent_value": "",
+   "sequence": "6",
+   "name": "alm_asset",
+   "label": "In maintenance",
+   "value": "3",
+   "element": "install_status"
+  },
+  {
+   "dependent_value": "",
+   "sequence": "7",
+   "name": "alm_asset",
+   "label": "Retired",
+   "value": "7",
+   "element": "install_status"
+  },
+  {
+   "dependent_value": "",
+   "sequence": "8",
+   "name": "alm_asset",
+   "label": "Missing",
+   "value": "8",
+   "element": "install_status"
+  },
+  {
+   "dependent_value": "",
+   "sequence": "9",
+   "name": "alm_asset",
+   "label": "Build",
+   "value": "11",
+   "element": "install_status"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "1",
+   "name": "alm_asset",
+   "label": "Available",
+   "value": "available",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "8",
+   "sequence": "1",
+   "name": "alm_asset",
+   "label": "Lost",
+   "value": "lost",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "1",
+   "sequence": "1",
+   "name": "alm_asset",
+   "label": "Pending fulfillment",
+   "value": "pending_fulfillment",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "7",
+   "sequence": "1",
+   "name": "alm_asset",
+   "label": "Disposed",
+   "value": "disposed",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "9",
+   "sequence": "1",
+   "name": "alm_asset",
+   "label": "Available",
+   "value": "available",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "2",
+   "name": "alm_asset",
+   "label": "Reserved",
+   "value": "reserved",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "8",
+   "sequence": "2",
+   "name": "alm_asset",
+   "label": "Stolen",
+   "value": "stolen",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "1",
+   "sequence": "2",
+   "name": "alm_asset",
+   "label": "Pending retirement",
+   "value": "pending_retirement",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "7",
+   "sequence": "2",
+   "name": "alm_asset",
+   "label": "Sold",
+   "value": "sold",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "9",
+   "sequence": "2",
+   "name": "alm_asset",
+   "label": "Reserved",
+   "value": "reserved",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "9",
+   "sequence": "3",
+   "name": "alm_asset",
+   "label": "Defective",
+   "value": "defective",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "1",
+   "sequence": "3",
+   "name": "alm_asset",
+   "label": "End of support",
+   "value": "end_of_support",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "7",
+   "sequence": "3",
+   "name": "alm_asset",
+   "label": "Donated",
+   "value": "donated",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "3",
+   "name": "alm_asset",
+   "label": "Defective",
+   "value": "defective",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "9",
+   "sequence": "4",
+   "name": "alm_asset",
+   "label": "Pending install",
+   "value": "pending_install",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "1",
+   "sequence": "4",
+   "name": "alm_asset",
+   "label": "Pending repair",
+   "value": "pending_repair",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "7",
+   "sequence": "4",
+   "name": "alm_asset",
+   "label": "Vendor credit",
+   "value": "vendor_credit",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "4",
+   "name": "alm_asset",
+   "label": "Pending repair",
+   "value": "pending_repair",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "5",
+   "name": "alm_asset",
+   "label": "Pending install",
+   "value": "pending_install",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "9",
+   "sequence": "5",
+   "name": "alm_asset",
+   "label": "Pending donation",
+   "value": "pending_donation",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "9",
+   "sequence": "5",
+   "name": "alm_asset",
+   "label": "Pending disposal",
+   "value": "pending_disposal",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "5",
+   "name": "alm_asset",
+   "label": "Pending donation",
+   "value": "pending_donation",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "1",
+   "sequence": "5",
+   "name": "alm_asset",
+   "label": "In repair",
+   "value": "in_repair",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "7",
+   "sequence": "5",
+   "name": "alm_asset",
+   "label": "Pending disposal",
+   "value": "pending_disposal",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "6",
+   "name": "alm_asset",
+   "label": "Pending disposal",
+   "value": "pending_disposal",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "9",
+   "sequence": "6",
+   "name": "alm_asset",
+   "label": "Pre-allocated",
+   "value": "pre_allocated",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "1",
+   "sequence": "6",
+   "name": "alm_asset",
+   "label": "Is shutdown",
+   "value": "is_shutdown",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "7",
+   "name": "alm_asset",
+   "label": "Pending transfer",
+   "value": "pending_transfer",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "7",
+   "sequence": "8",
+   "name": "alm_asset",
+   "label": "Lease return",
+   "value": "lease_return",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "8",
+   "name": "alm_asset",
+   "label": "Pre-allocated",
+   "value": "pre_allocated",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "9",
+   "name": "alm_asset",
+   "label": "Pending evaluation",
+   "value": "pending_evaluation",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "9",
+   "sequence": "10",
+   "name": "alm_asset",
+   "label": "Pending resale",
+   "value": "pending_resale",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "7",
+   "sequence": "10",
+   "name": "alm_asset",
+   "label": "Pending resale",
+   "value": "pending_resale",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "7",
+   "sequence": "11",
+   "name": "alm_asset",
+   "label": "Obsolete",
+   "value": "obsolete",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "7",
+   "sequence": "12",
+   "name": "alm_asset",
+   "label": "RMA",
+   "value": "rma",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "7",
+   "sequence": "13",
+   "name": "alm_asset",
+   "label": "Buy out",
+   "value": "buy_out",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "7",
+   "sequence": "14",
+   "name": "alm_asset",
+   "label": "Recalled",
+   "value": "recalled",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "15",
+   "name": "alm_asset",
+   "label": "Pending resale",
+   "value": "pending_resale",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "16",
+   "name": "alm_asset",
+   "label": "On hold",
+   "value": "on_hold",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "17",
+   "name": "alm_asset",
+   "label": "Legal hold",
+   "value": "legal_hold",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "18",
+   "name": "alm_asset",
+   "label": "Quarantine",
+   "value": "quarantine",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "19",
+   "name": "alm_asset",
+   "label": "Pending return",
+   "value": "pending_return",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "20",
+   "name": "alm_asset",
+   "label": "Pending certificate",
+   "value": "pending_certificate",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "21",
+   "name": "alm_asset",
+   "label": "Test",
+   "value": "test",
+   "element": "substatus"
+  },
+  {
+   "dependent_value": "6",
+   "sequence": "22",
+   "name": "alm_asset",
+   "label": "In repair",
+   "value": "in_repair",
+   "element": "substatus"
+  }
+ ]
+}
