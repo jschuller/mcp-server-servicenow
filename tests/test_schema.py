@@ -1,11 +1,13 @@
 """fetch_table_schema: super_class walk, child-first budget, graceful degradation."""
 
+import copy
 import json
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 from unittest.mock import Mock, patch
 
 import pytest
+import requests
 
 from servicenow_mcp.utils.http import ServiceNowAPIError, api_request
 from servicenow_mcp.utils.schema import (
@@ -255,6 +257,7 @@ def _fixture_sn(
     honour_exclude: bool = True,
     choice: Optional[Dict[str, str]] = None,
     sys_choice: Optional[Callable[[str, Dict[str, Any]], Any]] = None,
+    ui_meta: Optional[Callable[[str, Dict[str, Any]], Any]] = None,
 ) -> Mock:
     """make_sn_request from a fixture: sys_db_object walks its hierarchy, and
     sys_dictionary returns its rows table by table, with {link, value}
@@ -262,7 +265,9 @@ def _fixture_sn(
 
     ``choice`` sets the dictionary's choice column per element ("*" for every
     row); the fixtures were read without it. ``sys_choice`` answers a
-    sys_choice read; without it such a read fails the test."""
+    sys_choice read and ``ui_meta`` a /ui/meta read; without them such a read
+    fails the test (the ui/meta fallback swallows that failure, so tests that
+    reach it pass ``ui_meta`` and count its calls)."""
     fixture = _fixture(table)
     hierarchy: List[str] = fixture["hierarchy"]
     by_table: Dict[str, List[Dict[str, Any]]] = fixture["sys_dictionary_rows_by_table"]
@@ -305,6 +310,8 @@ def _fixture_sn(
             return sn_response({"result": rows[: int(params["sysparm_limit"])]})
         if url.endswith("/sys_choice") and sys_choice is not None:
             return sys_choice(url, params)
+        if "/ui/meta/" in url and ui_meta is not None:
+            return ui_meta(url, params)
         raise AssertionError(f"unexpected call {url} {params}")
 
     mock = Mock(side_effect=fake)
@@ -745,7 +752,10 @@ async def test_choices_of_the_most_specific_table_win(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_a_refused_sys_choice_says_not_to_guess(monkeypatch) -> None:
-    mock = _fixture_sn("alm_hardware", choice=STATE_CHOICES, sys_choice=_refused)
+    # The form-metadata fallback is refused too.
+    mock = _fixture_sn(
+        "alm_hardware", choice=STATE_CHOICES, sys_choice=_refused, ui_meta=_refused
+    )
     text = await _call_schema(monkeypatch, "alm_hardware", mock, search="state")
 
     data = json.loads(text)
@@ -762,13 +772,42 @@ async def test_a_refused_sys_choice_says_not_to_guess(monkeypatch) -> None:
         "fields",
     ]
     assert len(_sys_choice_calls(mock)) == 1
+    assert len(_ui_meta_calls(mock)) == 1
 
 
-def test_another_sys_choice_error_keeps_the_schema(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(
+            lambda url: ServiceNowAPIError(f"Request to {url} timed out after 30s."),
+            id="timeout",
+        ),
+        pytest.param(
+            lambda url: _http_error(url, {"status": 500, "body": {"error": {}}}),
+            id="http-500",
+        ),
+        pytest.param(
+            lambda url: _http_error(url, {"status": 404, "body": {"error": {}}}),
+            id="http-404",
+        ),
+        # Not turned into ServiceNowAPIError by api_request.
+        pytest.param(lambda url: requests.TooManyRedirects(url), id="redirect-loop"),
+        pytest.param(
+            lambda url: requests.exceptions.ChunkedEncodingError(url),
+            id="broken-body",
+        ),
+    ],
+)
+def test_another_sys_choice_error_keeps_the_schema(monkeypatch, error) -> None:
     def failing(url: str, params: Dict[str, Any]) -> Any:
-        raise ServiceNowAPIError(f"Request to {url} timed out after 30s.")
+        raise error(url)
 
-    mock = _fixture_sn("alm_hardware", choice=STATE_CHOICES, sys_choice=failing)
+    mock = _fixture_sn(
+        "alm_hardware",
+        choice=STATE_CHOICES,
+        sys_choice=failing,
+        ui_meta=_ui_meta_answer,
+    )
     monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
 
     result = fetch_table_schema(
@@ -779,6 +818,34 @@ def test_another_sys_choice_error_keeps_the_schema(monkeypatch) -> None:
     assert all("choices" not in f for f in result["fields"])
     assert "could not be read" in result["choices_note"]
     assert "personalize_choices" not in result["choices_note"]
+    # Only a 403 leads to the form metadata.
+    assert "choices_source" not in result and not _ui_meta_calls(mock)
+
+
+def test_not_a_value_rows_are_left_out(monkeypatch) -> None:
+    # NULL_OVERRIDE only relabels the empty "-- None --" entry: filtering on
+    # it would match nothing.
+    override = {
+        "name": "alm_asset",
+        "element": "install_status",
+        "value": "NULL_OVERRIDE",
+        "label": "-- Choose --",
+        "sequence": "0",
+    }
+    mock = _fixture_sn(
+        "alm_hardware",
+        choice=STATE_CHOICES,
+        sys_choice=_rows_answer([override, *_alm_asset_choice_rows()]),
+    )
+    monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
+
+    result = fetch_table_schema(
+        "alm_hardware", limit=10, timeout=30, api_url=API, search="state"
+    )
+
+    by_name = {f["name"]: f for f in result["fields"]}
+    values = [c["value"] for c in by_name["install_status"]["choices"]]
+    assert values == [value for value, _, _ in INSTALL_STATUS]
 
 
 def test_a_field_without_choice_rows_is_named(monkeypatch) -> None:
@@ -858,6 +925,296 @@ def test_ten_choice_fields_are_still_read(monkeypatch) -> None:
     # No rows came back: every field is named, none gets an empty list.
     assert all("choices" not in f for f in result["fields"])
     assert "Do not guess" in result["choices_note"]
+
+
+# --- UNDOCUMENTED FALLBACK: the form's UI metadata ----------------------------
+#
+# /api/now/ui/meta/{table} is the web UI's form metadata, not a documented
+# REST API (owner decision 2026-12-16: use it, failing gracefully). The same
+# read-only identity that gets 403 on sys_choice reads each column's choices
+# there (tests/fixtures, trimmed to 4 columns).
+
+
+def _ui_meta_body() -> Dict[str, Any]:
+    fixture = _json_fixture("ui_meta_alm_hardware_trimmed.json")
+    assert fixture["status"] == 200
+    return fixture["body"]
+
+
+def _ui_meta_answer(url: str, params: Dict[str, Any]) -> Any:
+    return sn_response(_ui_meta_body())
+
+
+def _ui_meta_with(install_status: Any) -> Callable[[str, Dict[str, Any]], Any]:
+    """The recorded answer with install_status's choices replaced."""
+    body = copy.deepcopy(_ui_meta_body())
+    body["result"]["columns"]["install_status"]["choices"] = install_status
+
+    def answer(url: str, params: Dict[str, Any]) -> Any:
+        return sn_response(body)
+
+    return answer
+
+
+def _ui_meta_calls(mock: Mock) -> List[str]:
+    return [url for url, _ in mock.calls if "/ui/meta/" in url]
+
+
+def _raw_response(text: str, content_type: str, status: int = 200) -> Mock:
+    response = Mock()
+    response.status_code = status
+    response.ok = 200 <= status < 300
+    response.text = text
+    response.headers = {"Content-Type": content_type}
+    response.json.side_effect = ValueError("Expecting value: line 1 column 1")
+    return response
+
+
+def _raising(make_error: Callable[[str], BaseException]):
+    def answer(url: str, params: Dict[str, Any]) -> Any:
+        raise make_error(url)
+
+    return answer
+
+
+@pytest.mark.asyncio
+async def test_a_refused_sys_choice_falls_back_to_the_form_metadata(
+    monkeypatch,
+) -> None:
+    mock = _fixture_sn(
+        "alm_hardware",
+        choice=STATE_CHOICES,
+        sys_choice=_refused,
+        ui_meta=_ui_meta_answer,
+    )
+    text = await _call_schema(monkeypatch, "alm_hardware", mock, search="state")
+
+    data = json.loads(text)
+    by_name = {f["name"]: f for f in data["fields"]}
+    install_status = by_name["install_status"]["choices"]
+    # filter-hardware-list.492: "State is Build" is install_status=11.
+    labels = {c["label"]: c["value"] for c in install_status}
+    assert labels["Build"] == "11" and labels["Consumed"] == "10"
+    assert install_status == [
+        {"value": value, "label": label} for value, label, _ in INSTALL_STATUS
+    ]
+    # The form's "-- None --" entry is not a choice; each value once, and the
+    # same values and order sys_choice gives.
+    substatus = by_name["substatus"]["choices"]
+    assert substatus == _unique_choices(_alm_asset_choice_rows(), "substatus")
+    assert data["choices_source"] == "ui_meta"
+    note = data["choices_note"]
+    assert "not part of ServiceNow's documented REST API" in note
+    assert "personalize_choices" in note
+    assert _key_order(text) == [
+        "table",
+        "hierarchy",
+        "field_count",
+        "choices_source",
+        "choices_note",
+        "fields",
+    ]
+    assert _ui_meta_calls(mock) == [
+        "https://test.service-now.com/api/now/ui/meta/alm_hardware"
+    ]
+    assert len(text) < CLIENT_CUT, len(text)
+
+
+def test_the_form_metadata_read_has_a_short_timeout(monkeypatch) -> None:
+    mock = _fixture_sn(
+        "alm_hardware",
+        choice=STATE_CHOICES,
+        sys_choice=_refused,
+        ui_meta=_ui_meta_answer,
+    )
+    monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
+
+    fetch_table_schema(
+        "alm_hardware", limit=10, timeout=30, api_url=API, search="state"
+    )
+
+    timeouts = [c.args[2] for c in mock.call_args_list if "/ui/meta/" in c.args[1]]
+    assert timeouts == [10]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        pytest.param(_refused, id="http-403"),
+        pytest.param(
+            _raising(lambda url: _http_error(url, {"status": 401, "body": {}})),
+            id="http-401",
+        ),
+        pytest.param(
+            _raising(lambda url: _http_error(url, {"status": 404, "body": {}})),
+            id="http-404",
+        ),
+        pytest.param(
+            _raising(lambda url: _http_error(url, {"status": 503, "body": {}})),
+            id="http-503",
+        ),
+        pytest.param(
+            _raising(lambda url: ServiceNowAPIError(f"Request to {url} timed out")),
+            id="timeout",
+        ),
+        pytest.param(
+            _raising(lambda url: requests.TooManyRedirects(url)), id="redirect-loop"
+        ),
+        pytest.param(
+            _raising(lambda url: RecursionError("maximum recursion depth")),
+            id="deeply-nested-json",
+        ),
+        pytest.param(
+            lambda url, params: _raw_response(
+                "<html><body>Log in</body></html>", "text/html;charset=UTF-8"
+            ),
+            id="html-login-page",
+        ),
+        pytest.param(
+            lambda url, params: _raw_response("{not json", "application/json"),
+            id="invalid-json",
+        ),
+        pytest.param(
+            lambda url, params: _raw_response("", "application/json"),
+            id="empty-body",
+        ),
+        pytest.param(lambda url, params: sn_response([]), id="top-level-list"),
+        pytest.param(lambda url, params: sn_response({"result": []}), id="result-list"),
+        pytest.param(
+            lambda url, params: sn_response({"result": {"columns": []}}),
+            id="columns-list",
+        ),
+        pytest.param(
+            lambda url, params: sn_response({"result": {"columns": {}}}),
+            id="no-columns",
+        ),
+        pytest.param(
+            lambda url, params: sn_response(
+                {"result": {"columns": {"install_status": {"label": "State"}}}}
+            ),
+            id="no-choices-key",
+        ),
+        pytest.param(
+            lambda url, params: sn_response(
+                {
+                    "result": {
+                        "columns": {
+                            "install_status": {
+                                "choices": [{"value": "", "label": "-- None --"}]
+                            }
+                        }
+                    }
+                }
+            ),
+            id="only-none-entry",
+        ),
+    ],
+)
+def test_any_failure_of_the_form_metadata_keeps_the_403_note(
+    monkeypatch, answer
+) -> None:
+    from servicenow_mcp.utils.schema import choices_refused
+
+    mock = _fixture_sn(
+        "alm_hardware", choice=STATE_CHOICES, sys_choice=_refused, ui_meta=answer
+    )
+    monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
+
+    result = fetch_table_schema(
+        "alm_hardware", limit=10, timeout=30, api_url=API, search="state"
+    )
+
+    assert {f["name"] for f in result["fields"]} >= {"install_status", "substatus"}
+    assert all("choices" not in f for f in result["fields"])
+    assert "choices_source" not in result
+    assert result["choices_note"] == choices_refused("alm_hardware")
+    assert len(_ui_meta_calls(mock)) == 1
+
+
+@pytest.mark.parametrize(
+    "bad_entry",
+    [
+        pytest.param("Build", id="not-an-object"),
+        pytest.param({"label": "Build", "sequence": 9}, id="no-value"),
+        pytest.param({"value": None, "label": "Build"}, id="null-value"),
+        pytest.param({"value": ["11"], "label": "Build"}, id="list-value"),
+        pytest.param({"value": True, "label": "Build"}, id="bool-value"),
+        pytest.param({"value": "11"}, id="no-label"),
+        pytest.param({"value": "11", "label": {"en": "Build"}}, id="object-label"),
+    ],
+)
+def test_one_malformed_entry_drops_that_whole_list(monkeypatch, bad_entry) -> None:
+    good = _ui_meta_body()["result"]["columns"]["install_status"]["choices"]
+    mock = _fixture_sn(
+        "alm_hardware",
+        choice=STATE_CHOICES,
+        sys_choice=_refused,
+        ui_meta=_ui_meta_with([*good[:4], bad_entry, *good[4:]]),
+    )
+    monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
+
+    result = fetch_table_schema(
+        "alm_hardware", limit=10, timeout=30, api_url=API, search="state"
+    )
+
+    by_name = {f["name"]: f for f in result["fields"]}
+    # Never a partial list: install_status gets none, and is named as unread.
+    assert "choices" not in by_name["install_status"]
+    assert "install_status" in result["choices_note"]
+    assert "Do not guess" in result["choices_note"]
+    # The other field's list is whole, and still marked as from the form.
+    assert len(by_name["substatus"]["choices"]) == 33
+    assert result["choices_source"] == "ui_meta"
+
+
+def test_whole_number_values_become_text(monkeypatch) -> None:
+    good = _ui_meta_body()["result"]["columns"]["install_status"]["choices"]
+    as_numbers = [{**e, "value": int(e["value"])} for e in good]
+    mock = _fixture_sn(
+        "alm_hardware",
+        choice=STATE_CHOICES,
+        sys_choice=_refused,
+        ui_meta=_ui_meta_with(as_numbers),
+    )
+    monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
+
+    result = fetch_table_schema(
+        "alm_hardware", limit=10, timeout=30, api_url=API, search="state"
+    )
+
+    by_name = {f["name"]: f for f in result["fields"]}
+    labels = {c["label"]: c["value"] for c in by_name["install_status"]["choices"]}
+    assert labels["Build"] == "11"
+
+
+def test_the_form_metadata_is_read_only_after_a_403(monkeypatch) -> None:
+    # sys_choice readable: no ui/meta read.
+    mock = _fixture_sn(
+        "alm_hardware",
+        choice=STATE_CHOICES,
+        sys_choice=_rows_answer(_alm_asset_choice_rows()),
+        ui_meta=_ui_meta_answer,
+    )
+    monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
+
+    result = fetch_table_schema(
+        "alm_hardware", limit=10, timeout=30, api_url=API, search="state"
+    )
+
+    assert "choices_source" not in result and not _ui_meta_calls(mock)
+
+
+@pytest.mark.asyncio
+async def test_no_form_metadata_without_search(monkeypatch) -> None:
+    mock = _fixture_sn(
+        "alm_hardware",
+        choice=STATE_CHOICES,
+        sys_choice=_refused,
+        ui_meta=_ui_meta_answer,
+    )
+    await _call_schema(monkeypatch, "alm_hardware", mock)
+
+    assert not _ui_meta_calls(mock) and not _sys_choice_calls(mock)
 
 
 def test_long_choice_lists_get_a_note_ahead_of_the_fields(monkeypatch) -> None:

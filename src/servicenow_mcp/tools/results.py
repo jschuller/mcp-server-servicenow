@@ -83,6 +83,9 @@ class TableSchema(TypedDict):
     field_count: int
     truncated: NotRequired[bool]
     note: NotRequired[str]
+    # "ui_meta": the choices come from the form's UI metadata, an undocumented
+    # endpoint read only after sys_choice refused (utils/schema.py).
+    choices_source: NotRequired[str]
     choices_note: NotRequired[str]
     fields: List[Row]
 

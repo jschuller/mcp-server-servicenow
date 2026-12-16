@@ -16,8 +16,11 @@ cuts the text still keeps them.
 With ``search``, a choice field also carries its ``choices`` (value and label,
 in sequence order), read from ``sys_choice``, so a model filters on the stored
 value instead of guessing it from the label. ``sys_choice`` needs the
-personalize_choices role; without it ``choices_note`` says the values could
-not be read.
+personalize_choices role. After a 403 there, the choices come from the form's
+UI metadata (``/api/now/ui/meta/{table}``), an UNDOCUMENTED endpoint (owner
+decision, 2026-12-16): see ``_ui_meta_choices``. If that read fails in any way,
+``choices_note`` says the values could not be read; the schema itself never
+fails because of choices.
 """
 
 from __future__ import annotations
@@ -26,6 +29,8 @@ import json
 import logging
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
+
+from requests import RequestException
 
 from servicenow_mcp.utils.http import (
     ServiceNowAPIError,
@@ -64,6 +69,14 @@ MAX_CHOICE_FIELDS = 10
 CHOICE_BUDGET = 1000
 # Table and field names that may go into a sys_choice query unchanged.
 _NAME_RE = re.compile(r"[A-Za-z0-9_]+\Z")
+# Not stored values: "" is the form's "-- None --" entry, and a sys_choice row
+# with value NULL_OVERRIDE only relabels that entry.
+_NOT_A_VALUE = ("", "NULL_OVERRIDE")
+CHOICES_FAILED = (
+    "Choice values could not be read (the sys_choice request failed). Do not "
+    "guess a stored value from a label or from its position in a list; say that "
+    "the value is unverified."
+)
 
 
 def choices_refused(table_name: str) -> str:
@@ -236,12 +249,104 @@ def _read_sys_choice(
         listed: List[Dict[str, str]] = []
         for row in sorted(picked, key=_sequence):
             value = _text(row.get("value"))
-            if value in seen:
+            if value in seen or value in _NOT_A_VALUE:
                 continue
             seen.add(value)
             listed.append({"value": value, "label": _text(row.get("label"))})
-        choices[name] = listed
+        if listed:
+            choices[name] = listed
     return choices, len(rows) >= CHOICE_BUDGET
+
+
+# --- UNDOCUMENTED FALLBACK: the form's UI metadata ---------------------------
+# GET /api/now/ui/meta/{table} is the web UI's own endpoint for a form's
+# metadata. It is NOT in ServiceNow's documented REST API reference; this
+# server otherwise builds only on documented surface. The owner decided on
+# 2026-12-16 to use it, on the condition that it fails gracefully:
+# - it is read only after sys_choice answered 403, once per call;
+# - the result says so (choices_source: "ui_meta", and UI_META_NOTE);
+# - any failure (an HTTP error, a timeout, HTML, a shape this code does not
+#   know, one malformed entry in a list) gives the same result as without it:
+#   the sys_choice 403 note, and no partial list.
+# Why: a read-only identity (itil, snc_read_only, personalize_dictionary) is
+# refused by sys_choice, which needs personalize_choices, but reads
+# result.columns[<field>].choices here. On a base system (2026-12-16) 17 of 18
+# choice fields across 5 tables gave the same values, labels and order as
+# sys_choice; the 18th differed only by sys_choice's NULL_OVERRIDE row.
+# To remove it: delete this section and its one use in _add_choices.
+UI_META_TIMEOUT = 10
+UI_META_NOTE = (
+    "These choices come from the form's UI metadata (/api/now/ui/meta), "
+    "because sys_choice refused this identity (403; reading it needs the "
+    "personalize_choices role). That endpoint is not part of ServiceNow's "
+    "documented REST API. They are the values the form offers: filter on the "
+    "value."
+)
+
+
+def _ui_meta_list(entries: Any) -> Optional[List[Dict[str, str]]]:
+    """One column's choices in list order, or None if any entry is malformed.
+
+    Each entry must be an object with a text or whole-number ``value`` and a
+    text ``label``; one that is not makes the whole list unusable, so a list
+    is never returned in part.
+    """
+    if not isinstance(entries, list):
+        return None
+    for entry in entries:
+        if not isinstance(entry, dict):
+            return None
+        value, label = entry.get("value"), entry.get("label")
+        if isinstance(value, bool) or not isinstance(value, (str, int)):
+            return None
+        if not isinstance(label, str):
+            return None
+    seen: Set[str] = set()
+    listed: List[Dict[str, str]] = []
+    for entry in sorted(entries, key=_sequence):
+        value = str(entry["value"])
+        if value in seen or value in _NOT_A_VALUE:
+            continue
+        seen.add(value)
+        listed.append({"value": value, "label": entry["label"]})
+    return listed or None
+
+
+def _ui_meta_choices(
+    api_url: str, timeout: int, table_name: str, names: List[str]
+) -> Dict[str, List[Dict[str, str]]]:
+    """Each field's choices from the form's UI metadata; {} on any failure.
+
+    One read for the table: the platform has already resolved which table's
+    choices apply. Nothing raised here reaches the caller.
+    """
+    from servicenow_mcp.server import make_sn_request
+
+    if not _NAME_RE.match(table_name):
+        return {}
+    url = build_url(api_url, "ui", "meta", table_name)
+    try:
+        response = make_sn_request("GET", url, min(timeout, UI_META_TIMEOUT))
+        data = parse_json_response(response, url)
+        result = data.get("result") if isinstance(data, dict) else None
+        columns = result.get("columns") if isinstance(result, dict) else None
+        if not isinstance(columns, dict):
+            return {}
+        choices: Dict[str, List[Dict[str, str]]] = {}
+        for name in names:
+            column = columns.get(name)
+            listed = _ui_meta_list(
+                column.get("choices") if isinstance(column, dict) else None
+            )
+            if listed:
+                choices[name] = listed
+        return choices
+    except Exception as exc:  # noqa: BLE001 - any failure means "no fallback"
+        # The class only: an error's text can carry the instance URL.
+        logger.debug(
+            "ui/meta fallback unavailable for %s: %s", table_name, type(exc).__name__
+        )
+        return {}
 
 
 def _add_choices(
@@ -255,7 +360,9 @@ def _add_choices(
 ) -> Dict[str, str]:
     """Add ``choices`` to the returned choice fields, in place.
 
-    Returns the top-level keys to add to the result (``choices_note``).
+    Returns the top-level keys to add to the result (``choices_source``,
+    ``choices_note``). Never raises because of choices: the schema is the
+    answer, choices are extra.
     """
     targets = [f for f in fields if f["name"] in choice_names]
     if not targets:
@@ -269,19 +376,21 @@ def _add_choices(
             )
         }
     names = [str(f["name"]) for f in targets]
+    keys: Dict[str, str] = {}
+    notes: List[str] = []
     try:
         by_name, budget_hit = _read_sys_choice(api_url, timeout, hierarchy, names)
-    except ServiceNowAPIError as exc:
-        if "(403)" in str(exc):
+    except (ServiceNowAPIError, RequestException) as exc:
+        if "(403)" not in str(exc):
+            logger.debug("sys_choice read failed: %s", type(exc).__name__)
+            return {"choices_note": CHOICES_FAILED}
+        # UNDOCUMENTED FALLBACK: see _ui_meta_choices.
+        by_name = _ui_meta_choices(api_url, timeout, table_name, names)
+        if not by_name:
             return {"choices_note": choices_refused(table_name)}
-        logger.debug("sys_choice read failed: %s", exc)
-        return {
-            "choices_note": (
-                "Choice values could not be read (the sys_choice request "
-                "failed). Do not guess a stored value from a label or from its "
-                "position in a list; say that the value is unverified."
-            )
-        }
+        budget_hit = False
+        keys["choices_source"] = "ui_meta"
+        notes.append(UI_META_NOTE)
     missing: List[str] = []
     for field in targets:
         listed = by_name.get(str(field["name"]))
@@ -289,7 +398,6 @@ def _add_choices(
             field["choices"] = listed
         else:
             missing.append(str(field["name"]))
-    notes: List[str] = []
     if budget_hit:
         notes.append(
             f"Only the first {CHOICE_BUDGET} choices were read, so a list may be "
@@ -301,7 +409,9 @@ def _add_choices(
             "be hidden from this identity or defined elsewhere. Do not guess "
             "those values."
         )
-    return {"choices_note": " ".join(notes)} if notes else {}
+    if notes:
+        keys["choices_note"] = " ".join(notes)
+    return keys
 
 
 def fetch_table_schema(
@@ -313,7 +423,7 @@ def fetch_table_schema(
     include_inherited: bool = True,
     search: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Return ``{"table", "hierarchy", "field_count"[, "truncated"][, "note"][, "choices_note"], "fields"}``.
+    """Return ``{"table", "hierarchy", "field_count"[, "truncated"][, "note"][, "choices_source"][, "choices_note"], "fields"}``.
 
     Each table in the hierarchy is queried separately, direct table first,
     with a shrinking budget so inherited columns never crowd out the table's

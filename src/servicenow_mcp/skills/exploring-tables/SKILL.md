@@ -148,7 +148,7 @@ Find the allowed values of a choice field (state, priority, category ...). A fil
    ```
    get_table_schema(table_name="<table_name>", search="<field or label>")
    ```
-   A choice field in the result carries `choices`, its `value` and `label` pairs in list order, from the most specific table that defines them. Filter on the `value`. Choices are listed when the result has at most 10 choice fields; a longer search narrows it. If the result has a `choices_note`, read it: it says where the values came from, or which could not be read. A value that could not be read is unverified: never guess it from a label or its position.
+   A choice field in the result carries `choices`, its `value` and `label` pairs in list order, from the most specific table that defines them. Filter on the `value`. Choices are listed when the result has at most 10 choice fields; a longer search narrows it. If the result has a `choices_note`, read it: it says where the values came from, or which could not be read. `choices_source: "ui_meta"` means `sys_choice` refused this identity and the values come from the form's UI metadata; they are the values the form offers, so filter on them, and say where they came from if the user asks. A value that could not be read is unverified: never guess it from a label or its position.
 2. To see a choice's dependent value too, read the choice definitions:
    ```
    list_records(table_name="sys_choice", query="name=<table_name>^element=<field>^language=en^inactive=false", fields="value,label,sequence,dependent_value", limit=100, order_by="sequence")

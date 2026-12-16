@@ -26,6 +26,24 @@
   in use with their labels (`aggregate_records` with `group_by` and `display_value="all"`).
   `choices_note` also names fields that have no choices and a read that hit its 1,000-row cap.
   The dictionary's `choice` column is read to find choice fields but is not returned.
+- **Choices after a `sys_choice` 403 come from the form's UI metadata, an undocumented
+  endpoint.** When `sys_choice` refuses the identity, `get_table_schema(search=…)` reads
+  `GET /api/now/ui/meta/{table}` once (10-second timeout) and takes `columns[<field>].choices` for
+  the returned choice fields. The result then says `choices_source: "ui_meta"`, and its
+  `choices_note` says the values come from the form's UI metadata, which is not part of
+  ServiceNow's documented REST API. This server otherwise builds only on documented surface; the
+  exception is deliberate, because a read-only identity (`itil`, `snc_read_only`,
+  `personalize_dictionary`) can read it, and on a base system 17 of 18 choice fields across 5
+  tables gave the same values, labels and order as `sys_choice` (the 18th differed only by the
+  `NULL_OVERRIDE` row below). It fails gracefully: any error there (HTTP status, timeout, redirect,
+  HTML, invalid JSON, an unknown shape, one malformed entry in a list) gives the same result as
+  without it, the `sys_choice` 403 note and no partial list, and never fails the schema. In the
+  WorkArena run, the choices in 63 tasks came from it, and two tasks the model had missed
+  (`install_status` Build = 11) passed.
+- **Choices leave out values that are not stored values**: the form's empty "-- None --" entry and
+  a `sys_choice` row with value `NULL_OVERRIDE`, which only relabels that entry (base-system
+  `sys_user.country` has one). A failure of the `sys_choice` read other than an HTTP error (a
+  redirect loop, a broken response) now also gives the "could not be read" note instead of an error.
 - **`list_records` on `sys_choice`**: a 403 now ends with a hint that names `personalize_choices`
   and points to `get_table_schema(table_name=…, search=<field>)` and the in-use fallback.
 - **`servicenow-cmdb` 2.2.0, workflow 7 "Governance coverage"**: principal classes, published

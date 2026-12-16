@@ -30,7 +30,7 @@ The list tools (`list_records`, `list_ci`, `get_ci_relationships`, `get_system_p
 |------|-------------|
 | `get_system_properties` | Query system properties |
 | `get_current_user` | The authenticated user: name, email, sys_id, roles |
-| `get_table_schema` | Compact table data dictionary incl. inherited fields: `hierarchy`, and per field `name`, `label`, `type`, plus `reference`, `mandatory` (only when true) and `defined_in` (only on inherited fields). `search=` finds a field by part of its name or label; then a choice field also carries `choices` (`value` and `label` in list order, read from `sys_choice`) when at most 10 choice fields are returned, and a `choices_note` says when they could not be read |
+| `get_table_schema` | Compact table data dictionary incl. inherited fields: `hierarchy`, and per field `name`, `label`, `type`, plus `reference`, `mandatory` (only when true) and `defined_in` (only on inherited fields). `search=` finds a field by part of its name or label; then a choice field also carries `choices` (`value` and `label` in list order, read from `sys_choice`) when at most 10 choice fields are returned, and a `choices_note` says when they could not be read. After a `sys_choice` 403 they come from the form's UI metadata (`/api/now/ui/meta/{table}`, not a documented REST API), marked `choices_source: "ui_meta"`; if that read fails too, the note says so |
 | `find_references` | Where-used for a table or one field: business rules, client scripts, UI policies (or their field actions), ACLs, script includes (text match) and reference fields. Names, sys_ids and flags only, never script or ACL bodies; a source this identity can't read is listed in `not_assessable` |
 
 ### Update sets (5)
@@ -52,7 +52,7 @@ ServiceNow's ACLs decide what the user can do; the server adds nothing on top. B
 | …and create or update incidents and CIs | `itil` (no `snc_read_only`) | no flag; the client asks before writes (`--read-only` on clients that don't ask) |
 | …and delete incidents, problems, changes | add `itil_admin` | |
 | Table schemas (`get_table_schema`, `servicenow://schema/*`) | add `personalize_dictionary` | |
-| Choice values (`get_table_schema` with `search=`, `sys_choice`) | add `personalize_choices` | it is in neither `itil`, `snc_read_only` nor `personalize_dictionary` |
+| Choice values (`get_table_schema` with `search=`, `sys_choice`) | add `personalize_choices` | it is in neither `itil`, `snc_read_only` nor `personalize_dictionary`; without it, `get_table_schema` takes the choices from the form's UI metadata (an undocumented endpoint) |
 | A record's work notes, comments and field changes (exploring-tables workflow 6) | add `audit_viewer` | without it the journal returns 0 rows, not a 403 |
 | Where-used (`find_references`) | `admin` (`security_admin` for ACLs) | each source refused with 403, or with 401 by an access policy that leaves its table out, is listed in `not_assessable`; under basic auth the first 401 is an error |
 | Update sets, system properties | `admin` — on a PDI only | |
@@ -65,7 +65,7 @@ ServiceNow's ACLs decide what the user can do; the server adds nothing on top. B
 | `list_ci`, `get_ci`, `get_ci_relationships`, `servicenow://cmdb/classes` | `itil` or `cmdb_read` | 403, or rows filtered out |
 | `create_ci`, `update_ci` | write access to the CI class | 403 |
 | `get_table_schema`, `servicenow://schema/{table}` | `personalize_dictionary` | 403 naming the role |
-| `choices` in `get_table_schema` with `search=`; `list_records` on `sys_choice` | `personalize_choices` | no `choices`, and a `choices_note` naming the role; `list_records` gets a 403 naming it |
+| `choices` in `get_table_schema` with `search=`; `list_records` on `sys_choice` | `personalize_choices` | `choices` from the form's UI metadata with `choices_source: "ui_meta"` (an undocumented endpoint the same identity can read), else none and a `choices_note` naming the role; `list_records` gets a 403 naming it |
 | `find_references` | `admin`, or read access to `sys_script`, `sys_script_client`, `sys_ui_policy`, `sys_ui_policy_action`, `sys_security_acl` (`security_admin`), `sys_script_include` and `sys_dictionary` | that source in `not_assessable`; the others still answer |
 | `get_system_properties` | `admin` | **an empty list, no error** |
 | `get_current_user`, `servicenow://instance`, `servicenow://update-set/current` | any user | without `admin`, `instance` has no build or default time zone: `unavailable` names each and why |
