@@ -52,7 +52,12 @@ def test_list_records_sends_descending_order_clause(
         order_by="-sys_updated_on",
     )
 
-    assert result == {"count": 0, "records": []}
+    assert result == {
+        "count": 0,
+        "records": [],
+        "list_url": "https://test.service-now.com/incident_list.do"
+        "?sysparm_query=active%3Dtrue%5EORDERBYDESCsys_updated_on",
+    }
     make_sn_request.assert_called_once_with(
         "GET",
         "https://test.service-now.com/api/now/table/incident",
@@ -289,7 +294,11 @@ def test_list_records_keeps_requested_query_fields(
     assert make_sn_request.call_args.kwargs["params"]["sysparm_fields"] == (
         "number, active"
     )
-    assert result == {"count": 1, "records": rows}
+    assert result == {
+        "count": 1,
+        "records": rows,
+        "list_url": "https://test.service-now.com/incident_list.do?sysparm_query=active%3Dtrue",
+    }
 
 
 def test_list_records_without_fields_checks_the_first_segment(
@@ -552,6 +561,7 @@ async def test_display_value_all_rows_match_the_output_schema(
         "count": 1,
         "records": [{key: rows[0][key] for key in ("number", "caller_id")}],
         "display_note": table_tools.DISPLAY_NOTE,
+        "list_url": "https://test.service-now.com/incident_list.do?sysparm_query=vip%3Dtrue",
     }
     props = tools["list_records"].output_schema["properties"]
     assert props["display_note"]["type"] == "string"
