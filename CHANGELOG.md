@@ -11,6 +11,21 @@
   as an unknown column. `list_url_note` flags a reference matched through the referenced record
   (`caller_id.name=Fred Luddy`, 2 more misses): the list's own filter for "Caller is Fred Luddy" is
   `caller_id=<sys_id>`, and the dot-walk also matches every other record with that name.
+- **`get_table_schema(search=…)` lists a choice field's values.** A returned field that has a
+  choice list carries `choices`: its `value` and `label` pairs in list order, read once from
+  `sys_choice` (active, English), each field from the most specific table in the hierarchy that
+  defines any. The reason: in WorkArena task filter-hardware-list.492 ("State is Build" on
+  `alm_hardware`) the model could not read `sys_choice` and guessed `install_status=10`, which is
+  Consumed; Build is 11. Choices are added only with `search=` and when at most 10 choice fields
+  are returned, so the default result is unchanged. `sys_choice` needs the `personalize_choices`
+  role, which `itil`, `snc_read_only` and `personalize_dictionary` don't include: on a 403 there
+  are no `choices`, and a new top-level `choices_note` says that the values could not be read,
+  that the model must not guess a value from a label or its position, and how to list the values
+  in use with their labels (`aggregate_records` with `group_by` and `display_value="all"`).
+  `choices_note` also names fields that have no choices and a read that hit its 1,000-row cap.
+  The dictionary's `choice` column is read to find choice fields but is not returned.
+- **`list_records` on `sys_choice`**: a 403 now ends with a hint that names `personalize_choices`
+  and points to `get_table_schema(table_name=…, search=<field>)` and the in-use fallback.
 - **`servicenow-cmdb` 2.2.0, workflow 7 "Governance coverage"**: principal classes, published
   Retire, Archive, Delete, Certification and Attestation policies per class, active retirement
   definitions, and the share of recently updated CIs with a managing group. These are the checks
@@ -61,7 +76,10 @@
   `limit` cuts a result, the `note` points to `search=`; a limit that exactly fits the table no
   longer reports `truncated`. The schema resource takes no `search`.
 - **`exploring-tables` 2.2.0** describes the compact fields and when to use `search=`, and the
-  `list_records` warning about an ignored filter field suggests `search=` too.
+  `list_records` warning about an ignored filter field suggests `search=` too. Workflow 5
+  (Choice Lists) starts with `get_table_schema(search=<field>)` and its `choices`, keeps the
+  `sys_choice` read and the in-use fallback (now with `display_value="all"`), and the skill
+  declares the `personalize_choices` role.
 
 ### Fixed
 - **`servicenow-cmdb`: CMDB Health score direction.** A `cmdb_health_scorecard` score is the

@@ -83,6 +83,7 @@ class TableSchema(TypedDict):
     field_count: int
     truncated: NotRequired[bool]
     note: NotRequired[str]
+    choices_note: NotRequired[str]
     fields: List[Row]
 
 

@@ -14,7 +14,12 @@ from servicenow_mcp.middleware.read_only_identity import caller_claims
 from servicenow_mcp.server import get_config, make_sn_request, mcp
 from servicenow_mcp.tools import annotations
 from servicenow_mcp.tools.results import RecordList
-from servicenow_mcp.utils.http import build_url, parse_json_response, result_rows
+from servicenow_mcp.utils.http import (
+    ServiceNowAPIError,
+    build_url,
+    parse_json_response,
+    result_rows,
+)
 from servicenow_mcp.utils.user import has_role
 
 logger = logging.getLogger(__name__)
@@ -473,6 +478,18 @@ def history_warning(
     )
 
 
+# A 403 on sys_choice: the base system's ACLs need personalize_choices, which
+# itil, snc_read_only and personalize_dictionary don't include.
+SYS_CHOICE_HINT = (
+    "reading sys_choice needs the personalize_choices role. "
+    'get_table_schema(table_name="<table>", search="<field>") lists a choice '
+    "field's values when this identity can read them, and "
+    'aggregate_records(table_name="<table>", group_by="<field>", '
+    'display_value="all") lists the values in use with their labels. Do not '
+    "guess a stored value from a label or from its position in a list."
+)
+
+
 @mcp.tool(tags={"read", "table"}, annotations=annotations.READ)
 def list_records(
     table_name: Annotated[
@@ -525,7 +542,12 @@ def list_records(
     query_params.update(response_format_params(response_format))
     query_params.update(display_value_params(display_value))
 
-    response = make_sn_request("GET", url, config.timeout, params=query_params)
+    try:
+        response = make_sn_request("GET", url, config.timeout, params=query_params)
+    except ServiceNowAPIError as exc:
+        if table_name == "sys_choice" and "(403)" in str(exc):
+            raise ServiceNowAPIError(f"{exc} | Hint: {SYS_CHOICE_HINT}") from exc
+        raise
     data = parse_json_response(response, url)
     result = result_rows(data)
     warnings = [

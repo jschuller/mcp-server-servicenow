@@ -12,13 +12,20 @@ has 113 fields) would lose its inherited fields there. Each field carries
 name, label and type; reference, mandatory and defined_in appear only when
 they say something. The metadata keys come before ``fields``, so a client that
 cuts the text still keeps them.
+
+With ``search``, a choice field also carries its ``choices`` (value and label,
+in sequence order), read from ``sys_choice``, so a model filters on the stored
+value instead of guessing it from the label. ``sys_choice`` needs the
+personalize_choices role; without it ``choices_note`` says the values could
+not be read.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Dict, List, Optional, Set
+import re
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from servicenow_mcp.utils.http import (
     ServiceNowAPIError,
@@ -30,7 +37,8 @@ from servicenow_mcp.utils.http import (
 logger = logging.getLogger(__name__)
 
 MAX_DEPTH = 10
-DICTIONARY_FIELDS = "name,element,column_label,internal_type,mandatory,reference"
+# choice is read to find the choice fields; it is not returned.
+DICTIONARY_FIELDS = "name,element,column_label,internal_type,mandatory,reference,choice"
 # Rows read across the hierarchy when search= filters them: search looks at
 # every field, so its read does not stop at limit.
 SEARCH_BUDGET = 1000
@@ -38,11 +46,36 @@ SEARCH_BUDGET = 1000
 # characters). Fields of parent tables come last, so they are lost first: past
 # this size the result says so, ahead of the fields.
 LONG_RESULT_CHARS = 8000
+LONG_CHOICES_NOTE = (
+    "Long result: the choice lists make it long, and a client that shortens "
+    "long results drops the last fields first. Narrow search= so fewer fields "
+    "match."
+)
 LONG_RESULT_NOTE = (
     "Long result: fields of parent tables come last, so a client that shortens "
     "long results drops them first. To find one, call get_table_schema with search= "
     "and part of its name or label."
 )
+
+# A search= result lists choices only when it returns at most this many choice
+# fields, so the result stays small.
+MAX_CHOICE_FIELDS = 10
+# sys_choice rows read for those fields, at most.
+CHOICE_BUDGET = 1000
+# Table and field names that may go into a sys_choice query unchanged.
+_NAME_RE = re.compile(r"[A-Za-z0-9_]+\Z")
+
+
+def choices_refused(table_name: str) -> str:
+    """The ``choices_note`` when sys_choice answers 403."""
+    return (
+        "Choice values could not be read: sys_choice refused this identity "
+        "(403). Reading it needs the personalize_choices role. Do not guess a "
+        "stored value from a label or from its position in a list. The values "
+        f'in use, with their labels: aggregate_records(table_name="{table_name}", '
+        'group_by="<field>", display_value="all"). For any other value, say '
+        "that it is unverified."
+    )
 
 
 def _reference_value(value: Any) -> str:
@@ -131,6 +164,146 @@ def _matches(field: Dict[str, Any], needle: str) -> bool:
     return needle in str(field["name"]).lower() or needle in str(field["label"]).lower()
 
 
+def _text(value: Any) -> str:
+    """A Table API value as text: {"link", "value"} gives its value."""
+    if isinstance(value, dict):
+        value = value.get("value")
+    return "" if value is None else str(value)
+
+
+def _has_choices(row: Dict[str, Any]) -> bool:
+    """Whether a sys_dictionary row has a choice list.
+
+    ``choice`` is 0 (none), 1 (dropdown with -- None --), 2 (suggestion) or
+    3 (dropdown without -- None --); a field of type choice has one too.
+    """
+    choice = _text(row.get("choice")).strip()
+    kind = _reference_value(row.get("internal_type"))
+    return choice not in ("", "0") or kind == "choice"
+
+
+def _sequence(row: Dict[str, Any]) -> int:
+    try:
+        return int(_text(row.get("sequence")).strip())
+    except ValueError:
+        return 0
+
+
+def _read_sys_choice(
+    api_url: str, timeout: int, hierarchy: List[str], names: List[str]
+) -> Tuple[Dict[str, List[Dict[str, str]]], bool]:
+    """Each field's active English choices, and whether the read hit its budget.
+
+    One read for all fields. A table's own choices replace its parent's, so
+    each field takes the rows of the most specific table in ``hierarchy``
+    that has any. Rows are sorted by sequence (a number sent as a string);
+    a value listed twice (once per dependent value) is kept once.
+    """
+    from servicenow_mcp.server import make_sn_request
+
+    tables = [t for t in hierarchy if _NAME_RE.match(t)]
+    elements = [n for n in names if _NAME_RE.match(n)]
+    if not tables or not elements:
+        return {}, False
+    url = build_url(api_url, "table", "sys_choice")
+    response = make_sn_request(
+        "GET",
+        url,
+        timeout,
+        params={
+            "sysparm_query": (
+                f"nameIN{','.join(tables)}^elementIN{','.join(elements)}"
+                "^inactive=false^language=en^ORDERBYsequence^ORDERBYlabel"
+            ),
+            "sysparm_fields": "name,element,value,label,sequence",
+            "sysparm_limit": CHOICE_BUDGET,
+            "sysparm_exclude_reference_link": "true",
+        },
+    )
+    rows = result_rows(parse_json_response(response, url))
+    grouped: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    for row in rows:
+        key = (_text(row.get("name")), _text(row.get("element")))
+        grouped.setdefault(key, []).append(row)
+    choices: Dict[str, List[Dict[str, str]]] = {}
+    for name in elements:
+        picked = next(
+            (grouped[(t, name)] for t in tables if grouped.get((t, name))), None
+        )
+        if not picked:
+            continue
+        seen: Set[str] = set()
+        listed: List[Dict[str, str]] = []
+        for row in sorted(picked, key=_sequence):
+            value = _text(row.get("value"))
+            if value in seen:
+                continue
+            seen.add(value)
+            listed.append({"value": value, "label": _text(row.get("label"))})
+        choices[name] = listed
+    return choices, len(rows) >= CHOICE_BUDGET
+
+
+def _add_choices(
+    fields: List[Dict[str, Any]],
+    choice_names: Set[str],
+    hierarchy: List[str],
+    *,
+    table_name: str,
+    api_url: str,
+    timeout: int,
+) -> Dict[str, str]:
+    """Add ``choices`` to the returned choice fields, in place.
+
+    Returns the top-level keys to add to the result (``choices_note``).
+    """
+    targets = [f for f in fields if f["name"] in choice_names]
+    if not targets:
+        return {}
+    if len(targets) > MAX_CHOICE_FIELDS:
+        return {
+            "choices_note": (
+                f"{len(targets)} of these fields are choice fields; choices are "
+                f"listed only when search= returns at most {MAX_CHOICE_FIELDS}. "
+                "Use a longer search to see a field's choices."
+            )
+        }
+    names = [str(f["name"]) for f in targets]
+    try:
+        by_name, budget_hit = _read_sys_choice(api_url, timeout, hierarchy, names)
+    except ServiceNowAPIError as exc:
+        if "(403)" in str(exc):
+            return {"choices_note": choices_refused(table_name)}
+        logger.debug("sys_choice read failed: %s", exc)
+        return {
+            "choices_note": (
+                "Choice values could not be read (the sys_choice request "
+                "failed). Do not guess a stored value from a label or from its "
+                "position in a list; say that the value is unverified."
+            )
+        }
+    missing: List[str] = []
+    for field in targets:
+        listed = by_name.get(str(field["name"]))
+        if listed:
+            field["choices"] = listed
+        else:
+            missing.append(str(field["name"]))
+    notes: List[str] = []
+    if budget_hit:
+        notes.append(
+            f"Only the first {CHOICE_BUDGET} choices were read, so a list may be "
+            "incomplete."
+        )
+    if missing:
+        notes.append(
+            f"No active choices were found for {', '.join(missing)}: they may "
+            "be hidden from this identity or defined elsewhere. Do not guess "
+            "those values."
+        )
+    return {"choices_note": " ".join(notes)} if notes else {}
+
+
 def fetch_table_schema(
     table_name: str,
     *,
@@ -140,14 +313,15 @@ def fetch_table_schema(
     include_inherited: bool = True,
     search: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Return ``{"table", "hierarchy", "field_count"[, "truncated"][, "note"], "fields"}``.
+    """Return ``{"table", "hierarchy", "field_count"[, "truncated"][, "note"][, "choices_note"], "fields"}``.
 
     Each table in the hierarchy is queried separately, direct table first,
     with a shrinking budget so inherited columns never crowd out the table's
     own columns when ``limit`` is reached. With ``search``, up to
     ``SEARCH_BUDGET`` rows are read across the hierarchy, the fields whose
     name or label contains ``search`` (any case) are kept, and ``limit``
-    applies to those.
+    applies to those; when at most ``MAX_CHOICE_FIELDS`` of them are choice
+    fields, each gets its ``choices`` from ``sys_choice``.
     """
     from servicenow_mcp.server import make_sn_request
 
@@ -161,6 +335,7 @@ def fetch_table_schema(
 
     fields: List[Dict[str, Any]] = []
     seen: Set[str] = set()
+    choice_names: Set[str] = set()
     budget_hit = False
     remaining = SEARCH_BUDGET if needle else limit
     url = build_url(api_url, "table", "sys_dictionary")
@@ -205,6 +380,8 @@ def fetch_table_schema(
             fields.append(
                 _field(row, _reference_value(row.get("name")) or table, table_name)
             )
+            if _has_choices(row):
+                choice_names.add(str(row.get("element")))
             kept += 1
         if cut:
             # More rows than the budget: anything further down the hierarchy
@@ -260,5 +437,23 @@ def fetch_table_schema(
         result["truncated"] = True
     if notes:
         result["note"] = " ".join(notes)
+    if needle:
+        # Only a search= result: the default result stays compact.
+        result.update(
+            _add_choices(
+                fields,
+                choice_names,
+                hierarchy,
+                table_name=table_name,
+                api_url=api_url,
+                timeout=timeout,
+            )
+        )
+        if len(json.dumps(fields, separators=(",", ":"))) > LONG_RESULT_CHARS:
+            # Long choice lists: say so ahead of the fields, as for a long
+            # default result.
+            result["note"] = " ".join(
+                n for n in (result.get("note"), LONG_CHOICES_NOTE) if n
+            )
     result["fields"] = fields
     return result

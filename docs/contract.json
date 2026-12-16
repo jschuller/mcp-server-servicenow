@@ -733,7 +733,7 @@
     {
       "name": "get_table_schema",
       "title": "Get Table Schema",
-      "description": "Get the data dictionary (field definitions) for a ServiceNow table, including inherited fields.\n\nThe result is compact. Each field has name, label and type. A reference\nfield also has reference (the table it points to). mandatory: true is set\nonly on mandatory fields, and defined_in only on fields inherited from a\nparent table (hierarchy lists the parents). Use search= to find one field,\nfor example a field the user names by its label: for \"Effective number\",\nuse search=\"effective\". Use search= also when the result says truncated.",
+      "description": "Get the data dictionary (field definitions) for a ServiceNow table, including inherited fields.\n\nThe result is compact. Each field has name, label and type. A reference\nfield also has reference (the table it points to). mandatory: true is set\nonly on mandatory fields, and defined_in only on fields inherited from a\nparent table (hierarchy lists the parents). Use search= to find one field,\nfor example a field the user names by its label: for \"Effective number\",\nuse search=\"effective\". Use search= also when the result says truncated.\n\nWith search=, a choice field also carries choices: its value and label\npairs in list order (when the result has at most 10 choice fields). To\nfilter on a choice field, use the value from choices, never a value\nguessed from the label or its position. When the values could not be\nread, choices_note says so.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -790,6 +790,9 @@
             "type": "boolean"
           },
           "note": {
+            "type": "string"
+          },
+          "choices_note": {
             "type": "string"
           },
           "fields": {

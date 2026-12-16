@@ -770,3 +770,50 @@ def test_history_no_lookup(
     result, has_role = _history(monkeypatch, table_name, rows, {}, offset=offset)
     assert "warning" not in result
     has_role.assert_not_called()
+
+
+def _refused_list(monkeypatch: pytest.MonkeyPatch, table_name: str) -> str:
+    from servicenow_mcp.utils.http import ServiceNowAPIError
+
+    url = f"https://test.service-now.com/api/now/table/{table_name}"
+    monkeypatch.setattr(
+        table_tools,
+        "get_config",
+        lambda: SimpleNamespace(
+            api_url="https://test.service-now.com/api/now", timeout=30
+        ),
+    )
+    monkeypatch.setattr(
+        table_tools,
+        "make_sn_request",
+        Mock(
+            side_effect=ServiceNowAPIError(
+                f"Access denied (403). The user may lack permissions for this "
+                f"API. URL: {url}"
+            )
+        ),
+    )
+    with pytest.raises(ServiceNowAPIError) as caught:
+        table_tools.list_records(
+            table_name=table_name, query="name=alm_asset^element=install_status"
+        )
+    return str(caught.value)
+
+
+def test_a_refused_sys_choice_read_names_the_role(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    message = _refused_list(monkeypatch, "sys_choice")
+
+    assert message.startswith("Access denied (403).")
+    assert "personalize_choices" in message
+    assert 'get_table_schema(table_name="<table>", search="<field>")' in message
+    assert "Do not guess" in message
+    # The hint names placeholders, never the query's text.
+    assert "alm_asset" not in message.split("Hint:")[1]
+
+
+def test_other_refused_tables_get_no_choice_hint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert "personalize_choices" not in _refused_list(monkeypatch, "incident")

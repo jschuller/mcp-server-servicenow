@@ -1,0 +1,11 @@
+{
+ "_source": "A Table API read of sys_choice for the install_status choices (a query on name and element) by an identity with itil, snc_read_only and personalize_dictionary but not personalize_choices, as a ServiceNow PDI answered it on 2026-12-16 (Brazil family): HTTP status and body.",
+ "status": 403,
+ "body": {
+  "error": {
+   "message": "Insufficient rights to query records",
+   "detail": "Field(s) present in the query do not have permission to be read"
+  },
+  "status": "failure"
+ }
+}

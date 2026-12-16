@@ -5,7 +5,7 @@ license: MIT
 metadata:
   author: jschuller
   version: "2.2.0"
-  io.github.jschuller/servicenow-roles: "personalize_dictionary itil snc_read_only audit_viewer"
+  io.github.jschuller/servicenow-roles: "personalize_dictionary personalize_choices itil snc_read_only audit_viewer"
   io.github.jschuller/servicenow-tables: "sys_db_object sys_dictionary sys_choice sys_journal_field sys_audit sys_script sys_script_client sys_ui_policy sys_ui_policy_action sys_security_acl sys_script_include"
 
 ---
@@ -20,7 +20,7 @@ General-purpose table exploration — schema discovery, data profiling, choice l
 |---------------|---------------|---------------|
 | `get_table_schema`, `sys_dictionary` | Field names, types, references, mandatory flags | `personalize_dictionary` (or `admin`). A least-privilege identity usually gets 403. |
 | `sys_db_object` | Table names, labels and parents | Usually readable |
-| `sys_choice` | Choice values and labels | Often needs more than `itil`: querying its `name`/`element` fields gets 403 for `itil` + `snc_read_only` |
+| `sys_choice`, `get_table_schema` with `search=` | Choice values and labels | `personalize_choices` (or `admin`), granted on its own: `itil`, `snc_read_only` and `personalize_dictionary` get 403 on `sys_choice` |
 | The table itself | Sample rows | Whatever role reads that table |
 | `sys_journal_field` | Work notes, comments and other journal entries, one row per entry | `audit_viewer` (or `admin`). Without it, rows are hidden: 0 rows, not a 403 |
 | `sys_audit` | Field changes: old and new value, who, when | `audit_viewer` (or `admin`) |
@@ -142,18 +142,23 @@ Sample records and assess data quality for a table.
 
 ### 5. Choice Lists
 
-Find the allowed values of a choice field (state, priority, category ...).
+Find the allowed values of a choice field (state, priority, category ...). A filter needs the stored value, not the label: "State is Build" on `alm_hardware` is `install_status=11`. Never guess a value from a label or from its position in a list.
 
-1. Read the choice definitions:
+1. Search the schema for the field, by part of its name or label:
+   ```
+   get_table_schema(table_name="<table_name>", search="<field or label>")
+   ```
+   A choice field in the result carries `choices`, its `value` and `label` pairs in list order, from the most specific table that defines them. Filter on the `value`. Choices are listed when the result has at most 10 choice fields; a longer search narrows it. If the result has a `choices_note`, read it: it says where the values came from, or which could not be read. A value that could not be read is unverified: never guess it from a label or its position.
+2. To see a choice's dependent value too, read the choice definitions:
    ```
    list_records(table_name="sys_choice", query="name=<table_name>^element=<field>^language=en^inactive=false", fields="value,label,sequence,dependent_value", limit=100, order_by="sequence")
    ```
    Choices can be defined on a parent table (task fields such as `state` on `task`). If the table has no rows, repeat with the parent.
-2. **If `sys_choice` returns 403** ("Field(s) present in the query do not have permission to be read"), list the values actually in use instead:
+3. **If `sys_choice` returns 403** ("Field(s) present in the query do not have permission to be read"; it needs `personalize_choices`), list the values actually in use, with their labels, instead:
    ```
-   aggregate_records(table_name="<table_name>", group_by="<field>")
+   aggregate_records(table_name="<table_name>", group_by="<field>", display_value="all")
    ```
-   If aggregates are refused too, sample the field with `list_records(table_name="<table_name>", fields="<field>", limit=500)` and collect the distinct values. These are stored values, not labels, and values never used won't appear: say so.
+   If aggregates are refused too, sample the field with `list_records(table_name="<table_name>", fields="<field>", display_value="all", limit=500)` and collect the distinct values. Values never used won't appear: if the one you need is missing, say that it is unverified.
 
 ### 6. Record History
 
