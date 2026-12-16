@@ -66,7 +66,10 @@ EXPERIMENT_TAGS = {
         "and `cases_passed` are the suite's totals, `cost_usd` its list-price cost, `ok` is 1 "
         "when the suite finished with no errored run. Params give the models and the Claude "
         "Code version; the dataset input is the case set (names and a digest); the artifact "
-        "evals/cases.json has per-case results."
+        "evals/cases.json has per-case results. Runs named `starshell <name>` come from "
+        "scripts/log_starshell_to_mlflow.py: one arm of a StarShell (ServiceNow WorkArena) "
+        "benchmark run, with `pass_rate`, per task type `<type>.pass_rate`, tokens, tool calls "
+        "and `truncated_tasks`; the artifact starshell/tasks.json has per-task results."
     ),
     "homelab.project": PROJECT,
     "homelab.kind": "evaluation",

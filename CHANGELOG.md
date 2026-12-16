@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Added
+- **`scripts/log_starshell_to_mlflow.py`** (maintainer tooling, not in the package): logs one arm of a
+  StarShell benchmark run to MLflow next to the skill evals, with pass rates, tokens and cut results.
 - **`list_url` on `list_records` and `aggregate_records`**: with a query (or `order_by=`), the result
   carries the instance's list view with that filter, percent-encoded whole, so the model can give a
   link without encoding one by hand. In a WorkArena L1 filter-and-sort run (120 tasks), 3 of the 9
