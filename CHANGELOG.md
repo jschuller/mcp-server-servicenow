@@ -40,9 +40,11 @@
   you would not put in a log. A successful `list_records` or `aggregate_records` result is not
   error text: its `list_url` carries the instance host and the query on purpose, on every
   transport, as the link to the same rows in the instance's list view.
-- Over HTTP the instance host is removed from ServiceNow's own error text however it is
-  written there: in any case, with a trailing dot or with an explicit port, and before that
-  text is cut to length.
+- Over HTTP the configured instance host is removed from ServiceNow's own error text and from
+  a described body's content type: in any case, with a trailing dot or an explicit port, inside
+  a URL (percent-encoded slashes included), and before that text is cut to length. Another
+  name for the same instance (the bare instance name, or its `service-now.com` name behind a
+  custom domain) and an encoded host (`%2E` for its dots) are not recognised.
 - **The audit line's `error` keeps only text this server wrote.** It used to be the first 200
   characters of any exception: a call that failed validation quoted its arguments (a value
   written, a filter beside the masked `query` field), and a refused `javascript:` query quoted

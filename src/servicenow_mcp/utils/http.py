@@ -281,8 +281,8 @@ def _check_headers(headers: Mapping[str, str]) -> Optional[str]:
 
 
 def _mask_host(text: str, url: str) -> str:
-    """``text`` without the instance's host, however it is written there:
-    any case, a trailing dot, an explicit port."""
+    """``text`` without the configured instance host: any case, a trailing dot,
+    an explicit port. Not another name for the instance or an encoded host."""
     host = (urlsplit(url).hostname or "").rstrip(".")
     if not host:
         return text
