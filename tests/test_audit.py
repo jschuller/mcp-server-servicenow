@@ -256,6 +256,11 @@ def test_identity_for_static_and_oauth_tokens(monkeypatch) -> None:
         ),
         (
             "list_records",
+            {"table_name": "incident", "limit": "u_pw=hunter2abc"},
+            "ValidationError: limit: int_parsing",
+        ),
+        (
+            "list_records",
             {"table_name": "incident", "password=hunter2abc": 1},
             "ValidationError: <unexpected argument>: unexpected_keyword_argument",
         ),

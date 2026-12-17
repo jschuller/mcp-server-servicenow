@@ -258,7 +258,11 @@ class AuditMiddleware(Middleware):
         record["query"] = redact_query(query) if isinstance(query, str) else None
         data = arguments.get("data")
         record["data_keys"] = sorted(data) if isinstance(data, dict) else None
-        record["limit"] = arguments.get("limit")
+        # Only a number: a value that fails validation is the client's text.
+        limit = arguments.get("limit")
+        record["limit"] = (
+            limit if isinstance(limit, int) and not isinstance(limit, bool) else None
+        )
         record["tags"] = await _tool_tags(name)
         start = time.perf_counter()
         try:
