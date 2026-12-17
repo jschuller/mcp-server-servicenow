@@ -12,7 +12,8 @@
   other body is described by its content type, its length and whether it parsed, for example
   `Response: text/html, 5321 characters, not JSON, not shown`. The same holds for a refused
   OAuth token request: its error shows the token endpoint's `error` and `error_description`,
-  not its whole answer.
+  not its whole answer. The OAuth proxy's token check no longer writes
+  the first 200 characters of a refused `sys_user` lookup to the debug log either.
 - **A low-level failure is named by its exception classes, never by what a library said.** The
   text of a requests, urllib3 or http.client exception can quote the answer itself (a
   `Transfer-Encoding: chunked` answer whose body is not chunked, an answer with no status
@@ -41,6 +42,10 @@
   transport, as the link to the same rows in the instance's list view.
 - Over HTTP the instance host is removed from ServiceNow's own error text however it is
   written there: in any case, with a trailing dot or with an explicit port.
+- **The audit line's query masking takes linear time.** The pattern that masks password-,
+  secret- and token-like values needed quadratic time on a long run of such words (11 seconds
+  for 64 KB), on the event loop, where it held up every other request. It is bounded now, and a
+  query over 4,000 characters is logged as `<query of N characters, not logged>`.
 
 ### Added
 - **`scripts/log_starshell_to_mlflow.py`** (maintainer tooling, not in the package): logs one arm of a
@@ -148,19 +153,8 @@
   (Choice Lists) starts with `get_table_schema(search=<field>)` and its `choices`, keeps the
   `sys_choice` read and the in-use fallback (now with `display_value="all"`), and the skill
   declares the `personalize_choices` role.
-
-### Fixed
-- **`servicenow-cmdb`: CMDB Health score direction.** A `cmdb_health_scorecard` score is the
-  percentage of CIs that fail the metric, so higher is worse. The skill now says so, tells the model to
-  report 100 − score, and to read `cmdb_health_metric_status` first (a metric that reached its
-  failure threshold shows 0, which looks perfect). `references/cmdb-tables.md` described Required
-  and Audit as percent passing; corrected.
-- **Skill lint:** a lowercase snake_case name of 40 characters or more (a ServiceNow table such as
-  `cmdb_data_management_policy_runtime_attributes`) no longer warns as a possible token; hex and
-  base64 runs still do.
-
-### Changed
-- **A ServiceNow API failure is a proper MCP tool error.** `ServiceNowAPIError` is now a FastMCP
+- **Breaking for a client that reads error text: a ServiceNow API failure is a proper MCP tool
+  error.** `ServiceNowAPIError` is now a FastMCP
   `ToolError`: the tool result has `isError: true` and the message as it is, without the
   `Error calling tool '<name>':` prefix, and a failed resource read returns the same message
   without `Error reading resource '<uri>':`. The server no longer prints a Python traceback for
@@ -168,6 +162,9 @@
   `ServiceNow API error: {…}`: JSON with the tool or resource, `kind`, `status`, `method`,
   `path`, ServiceNow's message and detail and its diagnostic headers. An unexpected exception
   still logs its traceback. The audit line's `error` now starts with `ServiceNowAPIError:`.
+  A client or script that matched the `Error calling tool` prefix, a quoted `Response: {…}`
+  body or, over HTTP, the instance URL in error text must adapt; the status, ServiceNow's own
+  message and the hints are where they were.
 - **Over HTTP the error text no longer names the instance.** On `streamable-http` (and for an
   in-process client or a parent server's HTTP transport) the message keeps the status,
   ServiceNow's own error message and detail, the API path and the role and troubleshooting
@@ -182,22 +179,15 @@
   template's are updated. `--eval-mocks` keeps existing mock files, so delete those two in
   your own plugin to get the new text.
 
-### Security
-- **No error quotes a response body, on any transport.** An error used to carry up to 500
-  characters of a non-OK response body and the first 200 characters of a 200 response that was
-  not valid JSON, in the tool result and in the audit line's `error`. A cut-off or unexpected
-  body from a read of `sys_properties` (or any table) could put a field's value there. Now
-  only the `message` and `detail` of ServiceNow's JSON error (`{"error": {…}}`) are shown, as
-  `ServiceNow error: <message>: <detail>`; any other body is described by its content type,
-  its length and whether it parsed, for example
-  `Response: text/html, 5321 characters, not JSON, not shown`. The same holds for the log line,
-  and for a refused OAuth token request: its error shows the token endpoint's `error` and
-  `error_description`, not its whole answer. The OAuth proxy's token check no longer writes
-  the first 200 characters of a refused `sys_user` lookup to the debug log either.
-- No error text or log line carries the request's query string, which can hold filter values.
-  Before, a connection, DNS or TLS failure quoted it in `Detail:`, on every transport.
-
 ### Fixed
+- **`servicenow-cmdb`: CMDB Health score direction.** A `cmdb_health_scorecard` score is the
+  percentage of CIs that fail the metric, so higher is worse. The skill now says so, tells the model to
+  report 100 − score, and to read `cmdb_health_metric_status` first (a metric that reached its
+  failure threshold shows 0, which looks perfect). `references/cmdb-tables.md` described Required
+  and Audit as percent passing; corrected.
+- **Skill lint:** a lowercase snake_case name of 40 characters or more (a ServiceNow table such as
+  `cmdb_data_management_policy_runtime_attributes`) no longer warns as a possible token; hex and
+  base64 runs still do.
 - A first OAuth token request that fails, and any failure of the HTTP stack other than a
   timeout or a connection error (too many redirects, a broken transfer encoding, the retry
   after a token refresh), reached the client as the raw exception text (the instance host, the
