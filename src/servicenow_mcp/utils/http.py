@@ -549,9 +549,22 @@ def api_request(
                     cause=e,
                 ) from None
 
-            # Retry with fresh headers (a token request, if none is held)
+            # Retry with fresh headers (a token request, if none is held),
+            # checked as the first ones were: the new token came from the
+            # instance's answer.
             try:
                 headers = auth_manager.get_headers()
+            except Exception as e:
+                raise failure(
+                    "connection",
+                    "Retry after token refresh failed: the instance did not answer "
+                    f"({cause_chain(e)}).",
+                    cause=e,
+                ) from None
+            problem = _check_headers(headers)
+            if problem:
+                raise failure("credentials", f"Request to {where} not sent: {problem}.")
+            try:
                 response = requests.request(
                     method=method,
                     url=url,

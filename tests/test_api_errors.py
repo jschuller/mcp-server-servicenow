@@ -1691,3 +1691,22 @@ async def test_a_long_content_type_is_clipped(served: None) -> None:
         async with Client(mcp) as client:
             result = await client.call_tool(*LIST_INCIDENTS, raise_on_error=False)
     assert len(result.content[0].text) < 600
+
+
+def test_a_refreshed_token_that_cannot_be_a_header_is_not_sent() -> None:
+    """The retry after a 401 sends the new token only after the same check."""
+    auth = manager("oauth")
+
+    def refresh() -> None:
+        auth.token = "new-token-canary\r\n"
+
+    with (
+        patch.object(auth, "refresh_token", side_effect=refresh),
+        patch(REQUEST, return_value=response(401, sn_error("x", "y"))) as sent,
+        pytest.raises(ServiceNowAPIError) as raised,
+    ):
+        api_request("GET", URL, auth)
+    assert sent.call_count == 1
+    assert raised.value.details["kind"] == "credentials"
+    assert str(raised.value).startswith(f"Request to {PATH} not sent: ")
+    assert "canary" not in _everything(raised.value)
