@@ -49,7 +49,8 @@
   the query. Now this server's own errors keep their text; a validation error names the
   argument and the reason (`ValidationError: table_name: missing_argument`); anything else is
   named by its classes (`ToolError <- RuntimeError`). The `javascript:` refusal gives the
-  expression's position instead of quoting it.
+  expression's position instead of quoting it, and a refused table name, field list, `order_by`
+  or `state` gives its length (`Invalid fields (22 characters): …`) instead of the value.
 - **An answer of the wrong shape is named by its type, not shown.** A Table API answer whose
   `result` was not the object or list a tool expects (a string, a number, a list for one
   record) failed inside FastMCP with an error that quoted it. Now the tool says, for example,
