@@ -125,6 +125,10 @@
   2025-03-26, and that the tools, the resources and a tool call work on that session.
 
 ### Changed
+- **FastMCP is capped below 4.3** (`fastmcp>=4.1.3,<4.3`). The server loads its skills with a
+  FastMCP class that 4.2 deprecates and 4.3 removes, so the first 4.3 release would stop a fresh
+  install from starting. 4.1.3 (the lock) and 4.2 both work: the same tools, resources and
+  skills, checked on 4.2.10, which logs a deprecation warning at startup.
 - **Breaking: `get_table_schema` and `servicenow://schema/{table_name}` return compact fields.** Each field
   has `name`, `label` and `type`. `reference` appears only on reference fields, `mandatory: true`
   only on mandatory fields, and `defined_in` only on fields inherited from a parent table.
