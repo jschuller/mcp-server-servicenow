@@ -22,8 +22,12 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastmcp.exceptions import NotFoundError
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from mcp.types import TextContent
+from pydantic import ValidationError
 
+from servicenow_mcp.auth.auth_manager import AuthError
 from servicenow_mcp.middleware.policy import SCHEMA_URI_RE, PolicyError, resolve_table
+from servicenow_mcp.utils.causes import cause_chain
+from servicenow_mcp.utils.http import ServiceNowAPIError
 from servicenow_mcp.middleware.response_limit import TRUNCATED_META
 
 AUDIT_LOGGER_NAME = "servicenow_mcp.audit"
@@ -150,8 +154,45 @@ async def _tool_tags(name: str) -> Optional[List[str]]:
     return sorted(tags) if tags else None
 
 
+# Errors whose text this server wrote itself, from facts it chose to show. Matched
+# by exact class: FastMCP's own ToolError (the parent of ServiceNowAPIError and
+# PolicyError) can quote a tool's arguments or the data it could not return.
+_OWN_TEXT = (ServiceNowAPIError, PolicyError, AuthError, NotFoundError)
+
+
+def _error_text(exc: BaseException) -> str:
+    """The audit line's ``error``: never text that repeats an argument or data.
+
+    A validation error is named by the arguments it refused and why, without
+    their values (pydantic quotes them as ``input_value``); any other exception
+    this server did not raise by its classes only.
+    """
+    if type(exc) in _OWN_TEXT:
+        return f"{type(exc).__name__}: {exc}"
+    invalid = _pydantic_error(exc)
+    if invalid is not None:
+        found = [
+            f"{'.'.join(str(part) for part in error['loc'])}: {error['type']}"
+            for error in invalid.errors(include_url=False, include_input=False)
+        ]
+        return f"ValidationError: {'; '.join(found)}"
+    return cause_chain(exc)
+
+
+def _pydantic_error(exc: BaseException) -> Optional[ValidationError]:
+    """The pydantic error behind ``exc`` (FastMCP wraps it in its own class)."""
+    seen = 0
+    current: Optional[BaseException] = exc
+    while current is not None and seen < 5:
+        if isinstance(current, ValidationError):
+            return current
+        current = current.__cause__ or current.__context__
+        seen += 1
+    return None
+
+
 def _classify_exception(exc: BaseException) -> Tuple[str, str]:
-    message = f"{type(exc).__name__}: {str(exc)[:200]}"
+    message = _error_text(exc)[:200]
     if isinstance(exc, PolicyError):
         return "denied", message
     if isinstance(exc, NotFoundError):

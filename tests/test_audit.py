@@ -2,7 +2,6 @@
 
 import json
 import logging
-import re
 from typing import Any, List
 from unittest.mock import Mock
 
@@ -90,8 +89,9 @@ async def test_error_denied_and_unknown_outcomes(
             await client.call_tool("no_such_tool", {})
     outcomes = [line["outcome"] for line in captured.lines]
     assert outcomes == ["error", "denied", "unknown_tool"]
-    # The class FastMCP raised, then the underlying message: both must survive.
-    assert re.fullmatch(r"ToolError: .*\bboom", captured.lines[0]["error"])
+    # An exception this server did not raise is named by its classes, never by
+    # its text, which can quote arguments or data.
+    assert captured.lines[0]["error"] == "ToolError <- RuntimeError"
     assert "Invalid table name" in captured.lines[1]["error"]
 
 
@@ -226,3 +226,48 @@ def test_identity_for_static_and_oauth_tokens(monkeypatch) -> None:
     )
     monkeypatch.setattr("fastmcp.server.dependencies.get_access_token", lambda: user)
     assert audit._identity() == ("oauth", "jane")
+
+
+@pytest.mark.parametrize(
+    ("tool", "args", "expected"),
+    [
+        (
+            "list_records",
+            {"query": "password=hunter2abc", "limit": 1},
+            "ValidationError: table_name: missing_argument",
+        ),
+        (
+            "list_records",
+            {"table_name": "incident", "query": ["u_password=hunter2abc"]},
+            "ValidationError: query: string_type",
+        ),
+        (
+            "create_record",
+            {"data": {"u_note": "hunter2abc"}},
+            "ValidationError: table_name: missing_argument",
+        ),
+        (
+            "list_records",
+            {
+                "table_name": "incident",
+                "query": "javascript:x()^u_passwordLIKEhunter2abc",
+            },
+            None,
+        ),
+    ],
+)
+async def test_the_audit_error_never_repeats_an_argument_value(
+    captured: Any, tool: str, args: dict, expected: Any
+) -> None:
+    init_test_services(write_enabled=True)
+    async with Client(mcp) as client:
+        await client.call_tool(tool, args, raise_on_error=False)
+    line = captured.lines[-1]
+    assert "hunter2abc" not in json.dumps(line)
+    if expected is not None:
+        assert line["error"] == expected
+    else:
+        assert line["error"].startswith(
+            "PolicyError: Query rejected: unsafe javascript:"
+        )
+        assert "(at character 1)" in line["error"]

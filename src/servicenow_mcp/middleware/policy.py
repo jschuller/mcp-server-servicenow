@@ -136,7 +136,7 @@ def check_query(name: str, value: Any, config: ServerConfig) -> None:
         see = " (servicenow://help/query-syntax)" if config.skills else ""
         raise PolicyError(
             f"Query rejected: unsafe javascript: expression in {name} "
-            f"({offending!r}). Only GlideSystem date helpers such as "
+            f"(at character {value.find(offending) + 1}). Only GlideSystem date helpers such as "
             "javascript:gs.daysAgo(7), javascript:gs.beginningOfToday() or "
             "javascript:gs.dateGenerate('2026-10-01','start') are allowed; use the "
             f"RELATIVE* operators or ON/BETWEEN ranges instead{see}, "
