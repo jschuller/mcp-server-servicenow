@@ -238,3 +238,15 @@ class TestQueryPolicy:
             result = await client.call_tool("get_current_user", {})
         assert result.data["user_name"] == "admin"
         assert result.data["roles"] == ["itil"]
+
+
+def test_the_javascript_refusal_gives_the_unsafe_expression_s_position() -> None:
+    """Not an earlier safe helper's: their first 80 characters can match."""
+    from servicenow_mcp.middleware.policy import PolicyError, check_query
+    from tests.conftest import make_server_config
+
+    # The second expression is cut off, so it is unsafe; its text is also the
+    # start of the first, safe one.
+    query = "a=javascript:gs.daysAgo(7)^b=javascript:gs.daysAgo(7"
+    with pytest.raises(PolicyError, match=r"\(at character 30\)"):
+        check_query("query", query, make_server_config())

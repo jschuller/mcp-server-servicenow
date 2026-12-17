@@ -126,9 +126,15 @@ def find_unsafe_js(value: str) -> Optional[str]:
     Every occurrence is checked — a safe helper earlier in the query does not
     excuse an unsafe one later.
     """
+    start = unsafe_js_start(value)
+    return None if start is None else value[start : start + 80]
+
+
+def unsafe_js_start(value: str) -> Optional[int]:
+    """Where the first unsafe ``javascript:`` expression in *value* starts."""
     for match in JS_PREFIX_RE.finditer(value):
         if not SAFE_JS_RE.match(value, match.start()):
-            return value[match.start() : match.start() + 80]
+            return match.start()
     return None
 
 
@@ -138,13 +144,13 @@ def check_query(name: str, value: Any, config: ServerConfig) -> None:
         return
     if not isinstance(value, str):
         return
-    offending = find_unsafe_js(value)
-    if offending is not None:
+    start = unsafe_js_start(value)
+    if start is not None:
         # The query-syntax resource is served only with the skills on.
         see = " (servicenow://help/query-syntax)" if config.skills else ""
         raise PolicyError(
             f"Query rejected: unsafe javascript: expression in {name} "
-            f"(at character {value.find(offending) + 1}). Only GlideSystem date helpers such as "
+            f"(at character {start + 1}). Only GlideSystem date helpers such as "
             "javascript:gs.daysAgo(7), javascript:gs.beginningOfToday() or "
             "javascript:gs.dateGenerate('2026-10-01','start') are allowed; use the "
             f"RELATIVE* operators or ON/BETWEEN ranges instead{see}, "
