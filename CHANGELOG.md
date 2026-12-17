@@ -50,7 +50,7 @@
 ### Added
 - **`scripts/log_starshell_to_mlflow.py`** (maintainer tooling, not in the package): logs one arm of a
   StarShell benchmark run to MLflow next to the skill evals, with pass rates, tokens and cut results.
-- **`list_url` on `list_records` and `aggregate_records`**: with a query (or `order_by=`), the result
+- **`list_url` on `list_records` and `aggregate_records`**: with a query (or, on `list_records`, `order_by=`), the result
   carries the instance's list view with that filter, percent-encoded whole, so the model can give a
   link without encoding one by hand. In a WorkArena L1 filter-and-sort run (120 tasks), 3 of the 9
   misses were hand-written links that broke the filter: unencoded spaces cut an OR filter short, and
@@ -65,24 +65,26 @@
   `alm_hardware`) the model could not read `sys_choice` and guessed `install_status=10`, which is
   Consumed; Build is 11. Choices are added only with `search=` and when at most 10 choice fields
   are returned, so the default result is unchanged. `sys_choice` needs the `personalize_choices`
-  role, which `itil`, `snc_read_only` and `personalize_dictionary` don't include: on a 403 there
-  are no `choices`, and a new top-level `choices_note` says that the values could not be read,
+  role, which `itil`, `snc_read_only` and `personalize_dictionary` don't include: on a 403 the
+  choices come from the form's UI metadata (next item), and only when that also fails are there
+  no `choices`, and a new top-level `choices_note` says that the values could not be read,
   that the model must not guess a value from a label or its position, and how to list the values
   in use with their labels (`aggregate_records` with `group_by` and `display_value="all"`).
   `choices_note` also names fields that have no choices and a read that hit its 1,000-row cap.
   The dictionary's `choice` column is read to find choice fields but is not returned.
 - **Choices after a `sys_choice` 403 come from the form's UI metadata, an undocumented
   endpoint.** When `sys_choice` refuses the identity, `get_table_schema(search=…)` reads
-  `GET /api/now/ui/meta/{table}` once (10-second timeout) and takes `columns[<field>].choices` for
+  `GET /api/now/ui/meta/{table}` once (10 seconds at most to connect and for each wait for data) and takes `columns[<field>].choices` for
   the returned choice fields. The result then says `choices_source: "ui_meta"`, and its
   `choices_note` says the values come from the form's UI metadata, which is not part of
   ServiceNow's documented REST API. This server otherwise builds only on documented surface; the
   exception is deliberate, because a read-only identity (`itil`, `snc_read_only`,
   `personalize_dictionary`) can read it, and on a base system 17 of 18 choice fields across 5
   tables gave the same values, labels and order as `sys_choice` (the 18th differed only by the
-  `NULL_OVERRIDE` row below). It fails gracefully: any error there (HTTP status, timeout, redirect,
-  HTML, invalid JSON, an unknown shape, one malformed entry in a list) gives the same result as
-  without it, the `sys_choice` 403 note and no partial list, and never fails the schema. In the
+  `NULL_OVERRIDE` row below). It fails gracefully: any error there (HTTP status, timeout, redirect loop,
+  HTML, invalid JSON, an unknown shape) gives the same result as without it, the `sys_choice`
+  403 note, and never fails the schema; one malformed entry in a field's list drops that field's
+  whole list, never part of it. In the
   WorkArena run, the choices in 63 tasks came from it, and two tasks the model had missed
   (`install_status` Build = 11) passed.
 - **Choices leave out values that are not stored values**: the form's empty "-- None --" entry and
@@ -179,7 +181,7 @@
 - **`--eval-mocks` default refusals use the new wording.** `aggregate_records.md` and
   `get_table_schema.md` end with `… | ServiceNow error: <message>: <detail> | Headers: {…}`
   instead of `… | Response: {"error":{…}}`, as the server now says over stdio; a test keeps
-  them equal to the server's text. This repository's mocks, the three examples' and the
+  them equal to the server's text. This repository's mocks, the two examples' and the
   template's are updated. `--eval-mocks` keeps existing mock files, so delete those two in
   your own plugin to get the new text.
 
