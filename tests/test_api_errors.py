@@ -1608,3 +1608,33 @@ async def test_an_answer_of_the_wrong_shape_is_named_by_type_only(
     for text in (said, log.read_text(), *map(formatter.format, logged.records)):
         assert SHAPE_CANARY not in text
     assert not [r for r in logged.records if r.levelno >= logging.ERROR]
+
+
+DEEP_JSON = "[" * 200_000 + "]" * 200_000  # past every supported Python's parser stack
+
+
+@pytest.mark.parametrize(
+    ("status", "start"), [(200, "Invalid JSON from "), (500, "HTTP 500 from ")]
+)
+async def test_json_nested_too_deeply_is_an_api_error(
+    served: None, logged: _Records, status: int, start: str
+) -> None:
+    """The parser runs out of stack: one WARNING line, no traceback, no bytes."""
+    import gc
+
+    gc.collect()
+    gc.disable()  # a collection down there runs other tests' finalizers with no stack
+    try:
+        with patch(REQUEST, return_value=response(status, DEEP_JSON)):
+            async with Client(mcp) as client:
+                result = await client.call_tool(
+                    "list_records", {"table_name": "incident"}, raise_on_error=False
+                )
+    finally:
+        gc.enable()
+    said = result.content[0].text
+    assert result.is_error is True and said.startswith(start), said
+    assert "JSON nested too deeply to parse, not shown" in said
+    assert "[[[" not in said and "Stack overflow" not in said
+    assert len(_warnings(logged)) == 1
+    assert not [r for r in logged.records if r.levelno >= logging.ERROR]

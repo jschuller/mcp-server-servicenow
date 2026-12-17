@@ -151,7 +151,7 @@ def _sn_error(response: "requests.Response") -> Dict[str, str]:
     """
     try:
         body = response.json()
-    except ValueError:
+    except (ValueError, RecursionError):  # nested past the parser's stack
         return {}
     error = body.get("error") if isinstance(body, dict) else None
     if not isinstance(error, dict):
@@ -176,6 +176,8 @@ def _body_summary(response: "requests.Response") -> str:
     try:
         response.json()
         shape = "not a ServiceNow error object"
+    except RecursionError:
+        shape = "JSON nested too deeply to parse"
     except ValueError as e:
         position = getattr(e, "pos", None)
         if isinstance(position, int) and position > 0:
@@ -637,7 +639,7 @@ def parse_json_response(response: requests.Response, url: str) -> Dict[str, Any]
 
     try:
         return response.json()
-    except ValueError:
+    except (ValueError, RecursionError):
         # The body is not quoted: a cut-off list of records still holds their
         # values. Not chained either: the parser's error keeps the whole body
         # in its ``doc``.
