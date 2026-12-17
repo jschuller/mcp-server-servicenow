@@ -19,7 +19,7 @@ Error messages from this MCP server include diagnostic context from ServiceNow's
 - **403 with `WebServicePolicyValidator`** → The table needs `ws_access=true` in its dictionary entry
 - **403 with ACL reference** → The user lacks the required role or ACL for that operation
 - **404** → The table or record doesn't exist, or an ACL hides the record from this identity: a record the user may not read answers 404, not 403
-- **`Invalid table name '…'`** → The name contains characters other than letters, digits and `_` (typos with spaces or slashes are rejected before any request is made)
+- **`Invalid table name (N characters)`** → The name contains characters other than letters, digits and `_` (typos with spaces or slashes are rejected before any request is made)
 - **401 with `X-Is-Logged-In: false`** → Credentials are invalid (not just expired)
 
 The `X-Transaction-ID` header can be given to a ServiceNow admin to look up the exact server-side log entry.

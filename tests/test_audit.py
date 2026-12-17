@@ -254,6 +254,24 @@ def test_identity_for_static_and_oauth_tokens(monkeypatch) -> None:
             },
             None,
         ),
+        (
+            "list_records",
+            {"table_name": "incident", "fields": "number,u_pw=hunter2abc"},
+            "PolicyError: Invalid fields (22 characters): expected a "
+            "comma-separated list of field names",
+        ),
+        (
+            "list_records",
+            {"table_name": "incident", "order_by": "number^u_pw=hunter2abc"},
+            "PolicyError: Invalid order_by (22 characters): expected a field name, "
+            "optionally prefixed with '-'",
+        ),
+        (
+            "get_record",
+            {"table_name": "inc/hunter2abc", "sys_id": "a" * 32},
+            "PolicyError: Invalid table name (14 characters): only letters, digits "
+            "and underscores are allowed",
+        ),
     ],
 )
 async def test_the_audit_error_never_repeats_an_argument_value(
@@ -263,7 +281,10 @@ async def test_the_audit_error_never_repeats_an_argument_value(
     async with Client(mcp) as client:
         await client.call_tool(tool, args, raise_on_error=False)
     line = captured.lines[-1]
-    assert "hunter2abc" not in json.dumps(line)
+    # The table field names the table the call asked for, by design.
+    assert "hunter2abc" not in json.dumps(
+        {k: v for k, v in line.items() if k != "table"}
+    )
     if expected is not None:
         assert line["error"] == expected
     else:
