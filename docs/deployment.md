@@ -135,8 +135,11 @@ header is not the bound address with `421 Misdirected Request`, which protects a
 local server from DNS rebinding. A tunnel or reverse proxy in front of a
 `127.0.0.1` listener usually forwards its public host name, so add that name:
 `FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'` (a JSON list; `*` patterns
-work). The server logs the first refused host. A `0.0.0.0` bind, as in the
-Docker image, is not checked.
+work). This covers the OAuth routes too: `--mcp-base-url` alone does not allow
+its host. A browser-style `Origin` header that is not the server's own gets 403;
+behind a proxy that does not send `X-Forwarded-Proto`, also set
+`FASTMCP_HTTP_ALLOWED_ORIGINS='["https://mcp.example.com"]'`. The server logs the
+first refused host. A `0.0.0.0` bind, as in the Docker image, is not checked.
 
 ### OAuth 2.1 + PKCE (recommended for production)
 
