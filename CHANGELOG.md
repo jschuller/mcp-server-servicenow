@@ -167,9 +167,11 @@
   packaged skills pass. Every `skill://` read returns the same bytes as in 0.9.3. The listing
   changes in three ways, all from FastMCP: a skill's reference files have no description (it was
   "File from <skill> skill"), `_manifest` is listed after a skill's other files instead of after
-  its `SKILL.md`, and the `_meta.fastmcp.skill` entry is gone. FastMCP 4.2 also advertises
-  `listChanged` for tools, resources and prompts, and resource `subscribe`, on `server/discover`.
-  The install no longer pulls in `keyring` and its dependencies.
+  its `SKILL.md`, and the `_meta.fastmcp.skill` entry is gone. FastMCP 4.2 turns on
+  `subscriptions/listen` by default and would then advertise `listChanged` and resource
+  `subscribe`; the server turns it off, because it never sends a change notification, so the
+  capabilities stay as in 0.9.3 and no listen streams are held open. The install no longer pulls
+  in `authlib`, `keyring` and their dependencies.
 - **Breaking: `get_table_schema` and `servicenow://schema/{table_name}` return compact fields.** Each field
   has `name`, `label` and `type`. `reference` appears only on reference fields, `mandatory: true`
   only on mandatory fields, and `defined_in` only on fields inherited from a parent table.

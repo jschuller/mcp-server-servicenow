@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+import fastmcp
 from fastmcp import FastMCP
 
 from servicenow_mcp import __version__
@@ -95,6 +96,13 @@ def render_instructions(namespace: str | None = None, *, skills: bool = True) ->
 
 
 SERVER_INSTRUCTIONS = render_instructions()
+
+# FastMCP 4.2.5+ serves subscriptions/listen by default and then advertises
+# listChanged and resources.subscribe on 2026-07-28 connections. This server
+# never sends a change notification (its tools, resources and skills are fixed
+# for the life of the process), so it advertises neither and keeps no listen
+# streams open. The setting is read when the server is created.
+fastmcp.settings.enable_subscriptions_listen = False
 
 mcp = FastMCP("servicenow-mcp", version=__version__, instructions=SERVER_INSTRUCTIONS)
 # The first middleware added is the outermost. Audit wraps everything so policy

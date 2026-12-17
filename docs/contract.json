@@ -12,14 +12,14 @@
       "capabilities": {
         "logging": {},
         "prompts": {
-          "listChanged": true
+          "listChanged": false
         },
         "resources": {
-          "subscribe": true,
-          "listChanged": true
+          "subscribe": false,
+          "listChanged": false
         },
         "tools": {
-          "listChanged": true
+          "listChanged": false
         },
         "extensions": {
           "io.modelcontextprotocol/ui": {},
