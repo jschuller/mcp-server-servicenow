@@ -1726,3 +1726,19 @@ def test_a_single_label_host_is_masked_only_as_a_word() -> None:
         == "mcp-server-servicenow on <instance>, see https%3A%2F%2F<instance>%2F"
     )
     assert _mask_host("know-how", url) == "know-how"
+
+
+async def test_over_http_a_host_in_the_content_type_is_masked_before_the_clip(
+    served: None,
+) -> None:
+    with (
+        over("streamable-http"),
+        patch(
+            REQUEST,
+            return_value=response(500, "oops", content_type="x" * 70 + " " + HOST),
+        ),
+    ):
+        async with Client(mcp) as client:
+            result = await client.call_tool(*LIST_INCIDENTS, raise_on_error=False)
+    said = result.content[0].text
+    assert "instance.examp" not in said and "<instance" in said, said

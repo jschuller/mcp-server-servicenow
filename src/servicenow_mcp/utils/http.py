@@ -143,6 +143,23 @@ def _diagnostic_headers(response: "requests.Response") -> Dict[str, str]:
     }
 
 
+def _clip_masked(text: str, response: Any, url: str, limit: int = _PART_MAX) -> str:
+    """``_clip(text)`` with the host masked first when the reader may be remote.
+
+    Masked before the clip: a host the clip cut in two would not be found after.
+    ``url`` is the request's; without it, the response's own, when it has one.
+    """
+    where = url
+    if not where:
+        try:  # an httpx2 response built without its request has no url
+            where = str(getattr(response, "url", "") or "")
+        except Exception:  # noqa: BLE001
+            where = ""
+    if where and not _local_reader():
+        text = _mask_host(text, where)
+    return _clip(text, limit)
+
+
 def _sn_error(response: "requests.Response", url: str = "") -> Dict[str, str]:
     """ServiceNow's own error message and detail, when the body is its JSON error.
 
@@ -157,22 +174,14 @@ def _sn_error(response: "requests.Response", url: str = "") -> Dict[str, str]:
     if not isinstance(error, dict):
         return {}
     found: Dict[str, str] = {}
-    # Masked before the clip: a host the clip cut in two would not be found after.
-    where = url
-    if not where:
-        try:  # an httpx2 response built without its request has no url
-            where = str(getattr(response, "url", "") or "")
-        except Exception:  # noqa: BLE001
-            where = ""
-    remote = bool(where) and not _local_reader()
     for key in ("message", "detail"):
         value = error.get(key)
         if isinstance(value, str) and value.strip():
-            found[f"sn_{key}"] = _clip(_mask_host(value, where) if remote else value)
+            found[f"sn_{key}"] = _clip_masked(value, response, url)
     return found
 
 
-def _body_summary(response: "requests.Response") -> str:
+def _body_summary(response: "requests.Response", url: str = "") -> str:
     """What a body was, never what it said: its content type, length and shape.
 
     A body that stops being JSON part-way gets the parser's position, as a
@@ -181,8 +190,11 @@ def _body_summary(response: "requests.Response") -> str:
     if not response.text:
         return "(empty)"
     # A header, but still the instance's text: clipped like its error message.
-    content_type = _clip(
-        response.headers.get("Content-Type", "").split(";")[0].strip(), 80
+    content_type = _clip_masked(
+        response.headers.get("Content-Type", "").split(";")[0].strip(),
+        response,
+        url,
+        80,
     )
     try:
         response.json()
@@ -211,7 +223,7 @@ def response_summary(response: Any, url: str = "") -> str:
     sn_error = _sn_error(response, url)
     if sn_error:
         return "ServiceNow error: " + ": ".join(sn_error.values())
-    return f"Response: {_body_summary(response)}"
+    return f"Response: {_body_summary(response, url)}"
 
 
 def _error_context(response: "requests.Response", url: str = "") -> str:
@@ -315,7 +327,7 @@ def _failure(
         if headers:
             diagnostics["headers"] = headers
         if not sn_error:
-            diagnostics["body"] = _body_summary(response)
+            diagnostics["body"] = _body_summary(response, url)
     if hint:
         details["hint"] = hint
     if cause is not None:
@@ -677,7 +689,7 @@ def parse_json_response(response: requests.Response, url: str) -> Dict[str, Any]
         # in its ``doc``.
         raise _failure(
             "invalid_json",
-            f"Invalid JSON from {where}. Response: {_body_summary(response)}",
+            f"Invalid JSON from {where}. Response: {_body_summary(response, url)}",
             url=url,
             response=response,
         ) from None
