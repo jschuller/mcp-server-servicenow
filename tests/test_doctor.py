@@ -241,3 +241,7 @@ def test_a_long_detail_is_cut_at_a_word_and_marked() -> None:
     assert line.endswith(" …") and len(line) <= 302
     assert line[:-2].split(" ")[-1] in words.split(" ")
     assert _first_line(ServiceNowAPIError("short")) == "short"
+    # No space near the end: a plain cut, never a near-empty line.
+    assert _first_line(ServiceNowAPIError("Error: " + "x" * 400)) == (
+        "Error: " + "x" * 293 + " …"
+    )

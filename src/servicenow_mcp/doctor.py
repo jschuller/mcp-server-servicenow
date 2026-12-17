@@ -56,8 +56,10 @@ def _first_line(exc: BaseException) -> str:
     line = text[0] if text else type(exc).__name__
     if len(line) <= 300:
         return line
-    # At a word boundary, and say that it was cut.
-    return line[:300].rsplit(" ", 1)[0] + " …"
+    # At a word boundary when there is one near the end, and say that it was cut.
+    cut = line[:300]
+    head = cut.rsplit(" ", 1)[0]
+    return (head if len(head) >= 200 else cut) + " …"
 
 
 def _is_unreachable(exc: BaseException) -> bool:

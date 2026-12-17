@@ -8,7 +8,7 @@ is never repeated, since it can hold what a tool would have withheld.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 from servicenow_mcp.utils.http import ServiceNowAPIError
 
@@ -61,8 +61,3 @@ def stats_result(data: Any) -> Any:
     if isinstance(result, list) and all(isinstance(item, dict) for item in result):
         return result
     raise _unexpected(data, "statistics")
-
-
-def first_row(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """The first of ``result_rows``, or an empty object."""
-    return rows[0] if rows else {}
