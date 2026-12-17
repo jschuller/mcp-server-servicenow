@@ -297,10 +297,7 @@ async def test_the_audit_error_never_repeats_an_argument_value(
     async with Client(mcp) as client:
         await client.call_tool(tool, args, raise_on_error=False)
     line = captured.lines[-1]
-    # The table field names the table the call asked for, by design.
-    assert "hunter2abc" not in json.dumps(
-        {k: v for k, v in line.items() if k != "table"}
-    )
+    assert "hunter2abc" not in json.dumps(line)
     if expected is not None:
         assert line["error"] == expected
     else:

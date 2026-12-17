@@ -276,7 +276,10 @@ class AuditMiddleware(Middleware):
         name = context.message.name
         arguments: Dict[str, Any] = dict(context.message.arguments or {})
         record = _base_record("tool_call", name)
-        record["table"] = resolve_table(name, arguments)
+        table = resolve_table(name, arguments)
+        record["table"] = (
+            table if isinstance(table, str) and IDENTIFIER_RE.match(table) else None
+        )
         sys_id = arguments.get("sys_id") or arguments.get("update_set_sys_id")
         # Only a well-formed one: a refused value is the client's text.
         record["sys_id"] = (
