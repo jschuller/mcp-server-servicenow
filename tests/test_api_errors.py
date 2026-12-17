@@ -1667,6 +1667,11 @@ async def test_the_sys_choice_hint_keeps_the_refusal_facts(
         pytest.param("x" * 290 + f" {HOST} is busy", id="cut-by-the-clip"),
         pytest.param(f"see {HOST}_node1 for details", id="underscore-after"),
         pytest.param(f"see node@{HOST}:8443. for details", id="port-and-dot"),
+        pytest.param(
+            f"Login redirect https%3A%2F%2F{HOST}%2Fnav_to.do", id="percent-encoded"
+        ),
+        pytest.param(f"user%40{HOST} refused", id="after-%40"),
+        pytest.param(f"node_{HOST} is down", id="underscore-before"),
     ],
 )
 async def test_over_http_the_host_is_masked_before_the_clip(
@@ -1710,3 +1715,14 @@ def test_a_refreshed_token_that_cannot_be_a_header_is_not_sent() -> None:
     assert raised.value.details["kind"] == "credentials"
     assert str(raised.value).startswith(f"Request to {PATH} not sent: ")
     assert "canary" not in _everything(raised.value)
+
+
+def test_a_single_label_host_is_masked_only_as_a_word() -> None:
+    from servicenow_mcp.utils.http import _mask_host
+
+    url = "http://now:8080/api/now/table/incident"
+    assert (
+        _mask_host("mcp-server-servicenow on now:8080, see https%3A%2F%2Fnow%2F", url)
+        == "mcp-server-servicenow on <instance>, see https%3A%2F%2F<instance>%2F"
+    )
+    assert _mask_host("know-how", url) == "know-how"
