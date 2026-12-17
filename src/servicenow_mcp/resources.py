@@ -337,10 +337,14 @@ _SKILLS_PACKAGE = "servicenow_mcp"
 def _packaged_skills() -> List[Skill]:
     """Every skill folder under servicenow_mcp/skills, in name order."""
     root = files(_SKILLS_PACKAGE).joinpath("skills")
-    names = sorted(
-        entry.name
-        for entry in root.iterdir()
-        if entry.is_dir() and entry.joinpath("SKILL.md").is_file()
+    names = (
+        sorted(
+            entry.name
+            for entry in root.iterdir()
+            if entry.is_dir() and entry.joinpath("SKILL.md").is_file()
+        )
+        if root.is_dir()
+        else []
     )
     if not names:
         raise ValueError(

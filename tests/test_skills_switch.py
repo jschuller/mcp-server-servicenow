@@ -335,6 +335,7 @@ async def probe():
     # The MCP skills extension (SEP-2640): skills/list on a modern connection.
     # Sent raw, so the server answers (the client helper refuses some calls itself).
     async with Client(mcp, extensions=[SkillsClientExtension()]) as client:
+        extensions = sorted((client.server_capabilities.extensions or {}).keys())
         try:
             listing = await client.session.send_request(
                 ListSkillsRequest(params=ListSkillsParams()), ListSkillsResult
@@ -349,6 +350,7 @@ async def probe():
         "reads": reads,
         "instructions": instructions,
         "skills": skills,
+        "extensions": extensions,
     }
 
 print(json.dumps(asyncio.run(probe())))
@@ -399,6 +401,7 @@ class TestServedResources:
         # No provider, so the skills extension is not declared: skills/list is
         # method-not-found on the server.
         assert got["skills"] == -32601
+        assert "io.modelcontextprotocol/skills" not in got["extensions"]
 
     def test_flag_overrides_env(self, tmp_path: Path) -> None:
         got = _probe(tmp_path, "--skills", "off", env={"SERVICENOW_SKILLS": "on"})
@@ -426,6 +429,7 @@ class TestServedResources:
         assert all(v[-1].endswith("/_manifest") for v in listed.values())
         assert _digest(got["instructions"]) == INSTRUCTIONS_092[None]
         assert got["skills"] == sorted(f"skill://{n}/SKILL.md" for n in SKILLS)
+        assert "io.modelcontextprotocol/skills" in got["extensions"]
 
     def test_read_only_lists_every_skill(self, tmp_path: Path) -> None:
         """Read-only mode hides write tools only; skills/list still has all four."""

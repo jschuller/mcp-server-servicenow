@@ -138,3 +138,12 @@ class TestResourceRegistry:
                 if uri.startswith("skill://") and "/references/" in uri:
                     continue
                 assert r.description, f"Resource '{uri}' has no description"
+
+
+def test_importing_the_server_keeps_fastmcp_listen_default() -> None:
+    """The listen switch-off applies to this server only, not to a host's own."""
+    import fastmcp
+
+    import servicenow_mcp.server  # noqa: F401
+
+    assert fastmcp.settings.enable_subscriptions_listen is True
