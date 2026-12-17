@@ -231,3 +231,13 @@ class TestCliFlag:
         assert exc_info.value.code == 0
         run.assert_not_called()
         assert doctor.call_args.args[0].instance_url == "https://dev1.service-now.com"
+
+
+def test_a_long_detail_is_cut_at_a_word_and_marked() -> None:
+    from servicenow_mcp.doctor import _first_line
+
+    words = " ".join(f"word{i:03d}" for i in range(80))
+    line = _first_line(ServiceNowAPIError(words))
+    assert line.endswith(" …") and len(line) <= 302
+    assert line[:-2].split(" ")[-1] in words.split(" ")
+    assert _first_line(ServiceNowAPIError("short")) == "short"

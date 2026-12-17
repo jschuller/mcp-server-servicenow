@@ -303,7 +303,7 @@ def _skills_enabled(args: argparse.Namespace) -> bool:
     if value is None:
         raise ValueError(
             "SERVICENOW_SKILLS (--skills) must be 'on' or 'off' "
-            f"(got a value of {len(raw)} characters)"
+            f"(got a value of {len(raw)} character{'' if len(raw) == 1 else 's'})"
         )
     return value
 

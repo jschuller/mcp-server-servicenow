@@ -53,7 +53,11 @@ class Check:
 def _first_line(exc: BaseException) -> str:
     # error_text(): a library's own text can quote a response or a header.
     text = error_text(exc).strip().splitlines()
-    return (text[0] if text else type(exc).__name__)[:300]
+    line = text[0] if text else type(exc).__name__
+    if len(line) <= 300:
+        return line
+    # At a word boundary, and say that it was cut.
+    return line[:300].rsplit(" ", 1)[0] + " …"
 
 
 def _is_unreachable(exc: BaseException) -> bool:
