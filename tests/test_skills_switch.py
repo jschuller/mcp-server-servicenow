@@ -304,6 +304,7 @@ from unittest.mock import patch
 
 from fastmcp import Client
 from fastmcp.skills import SkillsClientExtension
+from fastmcp.skills.models import ListSkillsParams, ListSkillsRequest, ListSkillsResult
 
 from servicenow_mcp import cli
 from servicenow_mcp.server import mcp
@@ -332,12 +333,15 @@ async def probe():
                 reads[uri] = type(exc).__name__
         instructions = client.instructions
     # The MCP skills extension (SEP-2640): skills/list on a modern connection.
+    # Sent raw, so the server answers (the client helper refuses some calls itself).
     async with Client(mcp, extensions=[SkillsClientExtension()]) as client:
         try:
-            listing = await client.list_skills_mcp()
+            listing = await client.session.send_request(
+                ListSkillsRequest(params=ListSkillsParams()), ListSkillsResult
+            )
             skills = sorted(s.uri for s in listing.skills)
         except Exception as exc:
-            skills = type(exc).__name__
+            skills = getattr(getattr(exc, "error", None), "code", type(exc).__name__)
     return {
         "resources": sorted(listed),
         "listed": listed,
@@ -392,8 +396,9 @@ class TestServedResources:
         assert not any(u.startswith("skill://") for u in got["resources"])
         assert all(outcome != "read" for outcome in got["reads"].values()), got["reads"]
         assert got["instructions"] == render_instructions(skills=False)
-        # No provider, so the skills extension is not declared: skills/list is refused.
-        assert got["skills"] == "RuntimeError"
+        # No provider, so the skills extension is not declared: skills/list is
+        # method-not-found on the server.
+        assert got["skills"] == -32601
 
     def test_flag_overrides_env(self, tmp_path: Path) -> None:
         got = _probe(tmp_path, "--skills", "off", env={"SERVICENOW_SKILLS": "on"})

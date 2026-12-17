@@ -180,7 +180,7 @@ The action needs a release of mcp-server-servicenow that has `--validate-skills`
   - the guide.
 - **This server's own skills are not converted.** Namespacing them would change `skill://<name>/…`, and they are versioned with the tools they teach. They are the reference implementation of the profile and pass the validator in CI.
 - **Deferred: loading skills through the server.** The design is `--skills-dir DIR` / `SERVICENOW_SKILLS_DIR` (`--skills` / `SERVICENOW_SKILLS` is the on/off switch for the packaged skills):
-  - each folder becomes `add_provider(SkillsDirectoryProvider(DIR), namespace=<folder name>)` (FastMCP 4.2's `fastmcp.skills.provider`), served as `skill://<folder>/<skill>/SKILL.md`;
+  - each folder is served by one `SkillsDirectoryProvider` (FastMCP 4.2's `fastmcp.skills.provider`) over a root that holds it as `<folder>/<skill>/`, so it appears as `skill://<folder>/<skill>/SKILL.md` and in `skills/list` (a provider namespace would hide it from `skills/list`: FastMCP's skills extension skips transformed providers);
   - it is off by default;
   - startup refuses a duplicate name, a name this server already uses, or a folder that fails validation, because FastMCP otherwise keeps the first duplicate silently;
   - it logs each folder's digest and adds one line to the server instructions;

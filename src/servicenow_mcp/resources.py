@@ -9,13 +9,14 @@ Five hand-written resources:
 - servicenow://help/query-syntax — encoded query operators; an alias for
   skill://exploring-tables/references/query-syntax.md
 
-Plus the four Agent Skills under src/servicenow_mcp/skills/, served by FastMCP's
-SkillsDirectoryProvider (fastmcp.skills.provider, FastMCP 4.2+) as
-skill://<name>/SKILL.md, skill://<name>/_manifest (SHA-256 per file) and
-skill://<name>/references/<file>, and through the MCP skills extension
-(SEP-2640: skills/list and skills/get on 2026-07-28 connections). The provider
-checks every folder against the Agent Skills spec when it is built, so an
-invalid skill stops the server at startup instead of going missing.
+Plus the four Agent Skills under src/servicenow_mcp/skills/, read as package
+data and served by FastMCP's SkillCatalogProvider (fastmcp.skills.provider,
+FastMCP 4.2+) as skill://<name>/SKILL.md, skill://<name>/_manifest (SHA-256 per
+file) and skill://<name>/references/<file>, and through the MCP skills extension
+(SEP-2640: skills/list and skills/get on 2026-07-28 connections). Each skill is
+checked against the Agent Skills spec when it is loaded, and a package with no
+skills at all is refused, so a broken install stops the server at startup
+instead of serving it without its skills.
 
 With SERVICENOW_SKILLS=off (``ServerConfig.skills``) neither the skills nor the
 query-syntax alias is registered: the alias is a skill reference file, and "off"
@@ -29,11 +30,11 @@ import logging
 import re
 from functools import lru_cache
 from importlib.resources import files
-from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from fastmcp import FastMCP
-from fastmcp.skills.provider import SkillsDirectoryProvider
+from fastmcp.skills import Skill
+from fastmcp.skills.provider import SkillCatalogProvider
 
 from servicenow_mcp.server import get_config, get_config_or_none, make_sn_request, mcp
 from servicenow_mcp.utils.http import (
@@ -322,10 +323,31 @@ def query_syntax_help() -> str:
 # skill://<name>/... — Agent Skills served over MCP (SEP-2640 convention)
 # ---------------------------------------------------------------------------
 
-# The SKILL.md directories ship as package data. FastMCP's provider exposes
-# each as skill://<name>/SKILL.md plus a skill://<name>/_manifest (SHA-256 per
-# file) and every reference file by URI, and registers the skills extension.
-_SKILLS_ROOT = Path(str(files("servicenow_mcp").joinpath("skills")))
+# The SKILL.md directories ship as package data. They are read through
+# importlib.resources (Skill.from_package), not as a directory on disk:
+# FastMCP's SkillsDirectoryProvider refuses a folder holding a symlink, which
+# would stop the server on an install made with uv's --link-mode=symlink, and
+# it finds nothing inside a zipped package. FastMCP's catalog provider exposes
+# each skill as skill://<name>/SKILL.md plus a skill://<name>/_manifest
+# (SHA-256 per file) and every reference file by URI, and registers the skills
+# extension.
+_SKILLS_PACKAGE = "servicenow_mcp"
+
+
+def _packaged_skills() -> List[Skill]:
+    """Every skill folder under servicenow_mcp/skills, in name order."""
+    root = files(_SKILLS_PACKAGE).joinpath("skills")
+    names = sorted(
+        entry.name
+        for entry in root.iterdir()
+        if entry.is_dir() and entry.joinpath("SKILL.md").is_file()
+    )
+    if not names:
+        raise ValueError(
+            "No packaged skills found under servicenow_mcp/skills: the install is "
+            "incomplete (reinstall the package, or set SERVICENOW_SKILLS=off)"
+        )
+    return [Skill.from_package(_SKILLS_PACKAGE, f"skills/{name}") for name in names]
 
 
 def register_skills(server: FastMCP) -> None:
@@ -336,7 +358,7 @@ def register_skills(server: FastMCP) -> None:
         mime_type="text/markdown",
         tags={"read"},
     )(query_syntax_help)
-    server.add_provider(SkillsDirectoryProvider(_SKILLS_ROOT))
+    server.add_provider(SkillCatalogProvider(_packaged_skills()))
 
 
 def _skills_configured() -> bool:

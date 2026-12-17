@@ -48,13 +48,16 @@ keywords = [
     "fastmcp",
 ]
 dependencies = [
-    # 4.2.8 is the floor because that is what CI and the stdio smoke exercise;
-    # resources.py needs fastmcp.skills.provider.SkillsDirectoryProvider, which
-    # 4.2 added (the old fastmcp.server.providers.skills path is deprecated in
-    # 4.2 and removed in 4.3). fastmcp itself requires fastmcp-slim[client,server]
-    # at the matching version, so no direct dependency on the slim package is
-    # needed.
-    "fastmcp>=4.2.8,<5",
+    # 4.2.8 is the floor: it is the version the lock, verify and the stdio smoke
+    # exercise. resources.py needs fastmcp.skills (added in 4.2), and on 4.2.0
+    # and 4.2.1 read-only mode answers skills/list with no skills. fastmcp
+    # itself requires fastmcp-slim[client,server] at the matching version, so
+    # no direct dependency on the slim package is needed.
+    # Capped below 4.3: FastMCP's minor releases may remove APIs (4.3 removes
+    # the skills provider 0.9.3 used) and change what the server advertises, and
+    # CI's unlocked matrix cannot test a minor before it ships. Lift the cap in a
+    # release that has been tested on 4.3.
+    "fastmcp>=4.2.8,<4.3",
     "requests>=2.28.0",
     # requests trusts certifi's CA bundle for every ServiceNow call; versions
     # before 2026.10.19 trust compromised emSign roots (GHSA-6q48-6c7w-9gw2).

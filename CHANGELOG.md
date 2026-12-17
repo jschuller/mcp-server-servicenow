@@ -160,14 +160,17 @@
   2025-03-26, and that the tools, the resources and a tool call work on that session.
 
 ### Changed
-- **FastMCP 4.2.8 or later** (`fastmcp>=4.2.8,<5`, was `>=4.1.3`). The skills are now served by
-  FastMCP's `fastmcp.skills.provider.SkillsDirectoryProvider`. The provider used before is
-  deprecated in 4.2 and removed in 4.3. The new one checks every skill folder against the Agent
-  Skills specification when the server starts, and stops the server if one fails; the four
-  packaged skills pass. Every `skill://` read returns the same bytes as in 0.9.3. The listing
-  changes in three ways, all from FastMCP: a skill's reference files have no description (it was
-  "File from <skill> skill"), `_manifest` is listed after a skill's other files instead of after
-  its `SKILL.md`, and the `_meta.fastmcp.skill` entry is gone. FastMCP 4.2 turns on
+- **FastMCP 4.2** (`fastmcp>=4.2.8,<4.3`, was `>=4.1.3,<4.3`). The skills are now read as package
+  data and served by FastMCP's `fastmcp.skills.provider.SkillCatalogProvider`; the provider used
+  before is deprecated in 4.2 and removed in 4.3. Each skill is checked against the Agent Skills
+  specification when the server starts, and a skill that fails, or an install with no packaged
+  skills, stops the server with a configuration error; the four packaged skills pass. Reading
+  them as package data also serves them from an install made with uv's `--link-mode=symlink` or
+  from a zipped package, where 0.9.3 started without its skills. A `skill://` read returns the
+  same bytes as with the previous provider. The listing changes in four ways, all from
+  FastMCP: a skill's reference files have no description (it was "File from <skill> skill"),
+  `_manifest` is listed after a skill's other files instead of after its `SKILL.md`, skills are
+  listed in name order, and the `_meta.fastmcp.skill` entry is gone. FastMCP 4.2 turns on
   `subscriptions/listen` by default and would then advertise `listChanged` and resource
   `subscribe`; the server turns it off, because it never sends a change notification, so the
   capabilities stay as in 0.9.3 and no listen streams are held open. The install no longer pulls
