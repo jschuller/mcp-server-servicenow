@@ -1245,7 +1245,7 @@ CLASSES_ONLY = (
 
 
 @pytest.mark.parametrize("transport", ["stdio", "streamable-http"])
-async def test_a_malformed_answer_reaches_no_text_log_or_audit_line(
+async def test_a_malformed_answer_reaches_no_error_text_log_or_audit_line(
     fake_instance: str,
     logged: _Records,
     library_logs: _Records,
@@ -1253,7 +1253,12 @@ async def test_a_malformed_answer_reaches_no_text_log_or_audit_line(
     tmp_path,
     transport: str,
 ) -> None:
-    """The libraries quote such an answer in their errors; this server names the classes."""
+    """The libraries quote such an answer in their errors; this server names the classes.
+
+    The query is in none of the error text, the log lines or the audit line. A
+    successful list repeats it on purpose, in ``list_url`` only: the link to the
+    same rows in the instance's list view, with the host on every transport.
+    """
     import re
 
     init_test_services(instance_url=fake_instance)
@@ -1288,27 +1293,33 @@ async def test_a_malformed_answer_reaches_no_text_log_or_audit_line(
     else:
         assert said.endswith("the instance is awake.")
     assert bad_header.is_error is False
-    assert bad_header.structured_content == {"count": 0, "records": []}
+    # Nothing in FILTER needs percent-encoding, so it appears as it is.
+    link = f"{fake_instance}/x_badheader_list.do?sysparm_query={FILTER}"
+    assert bad_header.structured_content == {
+        "count": 0,
+        "records": [],
+        "list_url": link,
+    }
+    success = [block.text for block in bad_header.content]
+    assert [json.loads(text) for text in success] == [bad_header.structured_content]
 
     causes = [warning["cause"] for warning in _warnings(logged)]
     assert len(causes) == 2 and all(re.fullmatch(CLASSES_ONLY, c) for c in causes)
     assert library_logs.records == []  # urllib3 warns about the bad header: not here
     formatter = logging.Formatter()
     captured = capfd.readouterr()
-    everywhere = [
-        *(
-            block.text
-            for result in (chunked, no_status, bad_header)
-            for block in result.content
-        ),
+    no_query = [
+        *(block.text for result in (chunked, no_status) for block in result.content),
         *(formatter.format(record) for record in logged.records),
         log.read_text(),
         captured.err,
         captured.out,
     ]
     assert log.read_text().count('"outcome":"error"') == 2
-    for text in everywhere:
+    assert log.read_text().count('"outcome":"ok"') == 1  # the success's line is checked
+    for text in (*success, *no_query):
         assert CANARY not in text and "glide.example.password" not in text
+    for text in no_query:
         assert FILTER_VALUE not in text and "sysparm_query" not in text
 
 

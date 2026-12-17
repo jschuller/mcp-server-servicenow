@@ -36,7 +36,9 @@
   **Debug logging is outside this guarantee:** with `--debug` (`SERVICENOW_DEBUG`) urllib3 logs
   every request line with its full query string, and with `FASTMCP_LOG_LEVEL=DEBUG` FastMCP
   logs each tool call's arguments, `query` and written `data` included. Use neither with data
-  you would not put in a log.
+  you would not put in a log. A successful `list_records` or `aggregate_records` result is not
+  error text: its `list_url` carries the instance host and the query on purpose, on every
+  transport, as the link to the same rows in the instance's list view.
 - Over HTTP the instance host is removed from ServiceNow's own error text however it is
   written there: in any case, with a trailing dot or with an explicit port.
 
