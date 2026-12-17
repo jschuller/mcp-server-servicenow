@@ -1659,3 +1659,35 @@ async def test_the_sys_choice_hint_keeps_the_refusal_facts(
     assert warning["path"] == "/api/now/table/sys_choice"
     assert warning["headers"]["X-Transaction-ID"] == TXN
     assert "message" not in warning
+
+
+@pytest.mark.parametrize(
+    "said_by_servicenow",
+    [
+        pytest.param("x" * 290 + f" {HOST} is busy", id="cut-by-the-clip"),
+        pytest.param(f"see {HOST}_node1 for details", id="underscore-after"),
+        pytest.param(f"see node@{HOST}:8443. for details", id="port-and-dot"),
+    ],
+)
+async def test_over_http_the_host_is_masked_before_the_clip(
+    served: None, said_by_servicenow: str
+) -> None:
+    with (
+        over("streamable-http"),
+        patch(REQUEST, return_value=response(500, sn_error(said_by_servicenow, ""))),
+    ):
+        async with Client(mcp) as client:
+            result = await client.call_tool(*LIST_INCIDENTS, raise_on_error=False)
+    said = result.content[0].text
+    # The clip may cut the marker itself ("<instance…"), never the host.
+    assert "instance.examp" not in said and "<instance" in said, said
+
+
+async def test_a_long_content_type_is_clipped(served: None) -> None:
+    with patch(
+        REQUEST,
+        return_value=response(500, "oops", content_type="text/x-" + "y" * 5000),
+    ):
+        async with Client(mcp) as client:
+            result = await client.call_tool(*LIST_INCIDENTS, raise_on_error=False)
+    assert len(result.content[0].text) < 600

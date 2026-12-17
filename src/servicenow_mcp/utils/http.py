@@ -143,7 +143,7 @@ def _diagnostic_headers(response: "requests.Response") -> Dict[str, str]:
     }
 
 
-def _sn_error(response: "requests.Response") -> Dict[str, str]:
+def _sn_error(response: "requests.Response", url: str = "") -> Dict[str, str]:
     """ServiceNow's own error message and detail, when the body is its JSON error.
 
     Only ``{"error": {"message": ..., "detail": ...}}`` counts: nothing else in
@@ -157,10 +157,18 @@ def _sn_error(response: "requests.Response") -> Dict[str, str]:
     if not isinstance(error, dict):
         return {}
     found: Dict[str, str] = {}
+    # Masked before the clip: a host the clip cut in two would not be found after.
+    where = url
+    if not where:
+        try:  # an httpx2 response built without its request has no url
+            where = str(getattr(response, "url", "") or "")
+        except Exception:  # noqa: BLE001
+            where = ""
+    remote = bool(where) and not _local_reader()
     for key in ("message", "detail"):
         value = error.get(key)
         if isinstance(value, str) and value.strip():
-            found[f"sn_{key}"] = _clip(value)
+            found[f"sn_{key}"] = _clip(_mask_host(value, where) if remote else value)
     return found
 
 
@@ -172,7 +180,10 @@ def _body_summary(response: "requests.Response") -> str:
     """
     if not response.text:
         return "(empty)"
-    content_type = response.headers.get("Content-Type", "").split(";")[0].strip()
+    # A header, but still the instance's text: clipped like its error message.
+    content_type = _clip(
+        response.headers.get("Content-Type", "").split(";")[0].strip(), 80
+    )
     try:
         response.json()
         shape = "not a ServiceNow error object"
@@ -190,20 +201,20 @@ def _body_summary(response: "requests.Response") -> str:
     )
 
 
-def response_summary(response: Any) -> str:
+def response_summary(response: Any, url: str = "") -> str:
     """What a response said, in words that are safe for a message or a log line.
 
     ServiceNow's parsed error message and detail; any other body, an empty one
     included, is described, never quoted. ``response`` is a requests or an
     httpx2 response.
     """
-    sn_error = _sn_error(response)
+    sn_error = _sn_error(response, url)
     if sn_error:
         return "ServiceNow error: " + ": ".join(sn_error.values())
     return f"Response: {_body_summary(response)}"
 
 
-def _error_context(response: "requests.Response") -> str:
+def _error_context(response: "requests.Response", url: str = "") -> str:
     """What ServiceNow answered, as the tail of an error message.
 
     ServiceNow's parsed error message and detail; any other body, an empty
@@ -211,7 +222,7 @@ def _error_context(response: "requests.Response") -> str:
     unexpected JSON body can hold record values or name hosts). A local reader
     also gets the diagnostic headers.
     """
-    parts = [response_summary(response)]
+    parts = [response_summary(response, url)]
     if _local_reader():
         diag = _diagnostic_headers(response)
         if diag:
@@ -264,7 +275,10 @@ def _mask_host(text: str, url: str) -> str:
     if not host:
         return text
     return re.sub(
-        re.escape(host) + r"\.?(?::\d+)?(?![\w-])", "<instance>", text, flags=re.I
+        r"(?<![A-Za-z0-9_-])" + re.escape(host) + r"\.?(?::\d+)?(?![A-Za-z0-9-])",
+        "<instance>",
+        text,
+        flags=re.I,
     )
 
 
@@ -290,7 +304,7 @@ def _failure(
         details["method"] = method.upper()
     details["path"] = parts.path or "/"
     if response is not None:
-        sn_error = _sn_error(response)
+        sn_error = _sn_error(response, url)
         details.update(sn_error)
         headers = _diagnostic_headers(response)
         if headers:
@@ -409,7 +423,7 @@ def api_request(
         hint: Optional[str] = None,
     ) -> ServiceNowAPIError:
         """A refusal ServiceNow answered: the message ends with where and what it said."""
-        ctx = _error_context(response)
+        ctx = _error_context(response, url)
         return failure(
             kind,
             f"{message} URL: {where}" + (f" | {ctx}" if ctx else ""),
@@ -592,7 +606,7 @@ def api_request(
     if not response.ok:
         raise failure(
             "http_error",
-            f"HTTP {response.status_code} from {where}. {_error_context(response)}",
+            f"HTTP {response.status_code} from {where}. {_error_context(response, url)}",
             response=response,
         )
 
