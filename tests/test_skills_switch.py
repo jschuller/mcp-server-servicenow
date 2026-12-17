@@ -303,6 +303,7 @@ import asyncio, json, sys
 from unittest.mock import patch
 
 from fastmcp import Client
+from fastmcp.skills import SkillsClientExtension
 
 from servicenow_mcp import cli
 from servicenow_mcp.server import mcp
@@ -329,13 +330,22 @@ async def probe():
                 reads[uri] = "read"
             except Exception as exc:
                 reads[uri] = type(exc).__name__
-        return {
-            "resources": sorted(listed),
-            "listed": listed,
-            "templates": templates,
-            "reads": reads,
-            "instructions": client.instructions,
-        }
+        instructions = client.instructions
+    # The MCP skills extension (SEP-2640): skills/list on a modern connection.
+    async with Client(mcp, extensions=[SkillsClientExtension()]) as client:
+        try:
+            listing = await client.list_skills_mcp()
+            skills = sorted(s.uri for s in listing.skills)
+        except Exception as exc:
+            skills = type(exc).__name__
+    return {
+        "resources": sorted(listed),
+        "listed": listed,
+        "templates": templates,
+        "reads": reads,
+        "instructions": instructions,
+        "skills": skills,
+    }
 
 print(json.dumps(asyncio.run(probe())))
 """
@@ -382,6 +392,8 @@ class TestServedResources:
         assert not any(u.startswith("skill://") for u in got["resources"])
         assert all(outcome != "read" for outcome in got["reads"].values()), got["reads"]
         assert got["instructions"] == render_instructions(skills=False)
+        # No provider, so the skills extension is not declared: skills/list is refused.
+        assert got["skills"] == "RuntimeError"
 
     def test_flag_overrides_env(self, tmp_path: Path) -> None:
         got = _probe(tmp_path, "--skills", "off", env={"SERVICENOW_SKILLS": "on"})
@@ -399,8 +411,22 @@ class TestServedResources:
         assert got["instructions"] == SERVER_INSTRUCTIONS
         assert len(got["listed"]) == len(RESOURCES_092)
         assert got["listed"][:4] == RESOURCES_092[:4]
-        assert _by_skill(got["listed"][4:]) == _by_skill(RESOURCES_092[4:])
+        # Same files per skill as 0.9.2. The order inside a skill is FastMCP's:
+        # 4.2's provider lists SKILL.md, then the other files, then _manifest.
+        listed = _by_skill(got["listed"][4:])
+        assert {k: sorted(v) for k, v in listed.items()} == {
+            k: sorted(v) for k, v in _by_skill(RESOURCES_092[4:]).items()
+        }
+        assert all(v[0].endswith("/SKILL.md") for v in listed.values())
+        assert all(v[-1].endswith("/_manifest") for v in listed.values())
         assert _digest(got["instructions"]) == INSTRUCTIONS_092[None]
+        assert got["skills"] == sorted(f"skill://{n}/SKILL.md" for n in SKILLS)
+
+    def test_read_only_lists_every_skill(self, tmp_path: Path) -> None:
+        """Read-only mode hides write tools only; skills/list still has all four."""
+        got = _probe(tmp_path, "--read-only")
+        assert got["skills"] == sorted(f"skill://{n}/SKILL.md" for n in SKILLS)
+        assert sum(u.startswith("skill://") for u in got["resources"]) == 15
 
 
 def test_plugin_linter_allows_every_server_setting() -> None:

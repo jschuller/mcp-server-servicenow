@@ -74,6 +74,13 @@
   query over 4,000 characters is logged as `<query of N characters, not logged>`.
 
 ### Added
+- **The skills are discoverable through the MCP skills extension (SEP-2640).** On a 2026-07-28
+  connection the server declares `io.modelcontextprotocol/skills` and answers `skills/list` and
+  `skills/get`: each of the four skills with its frontmatter as written (`name`, `description`,
+  `license`, `metadata`) and its files with their SHA-256 digests and sizes. The `skill://`
+  resources are still served, so a client that reads resources, and every 2025-11-25
+  connection, works as before. With `SERVICENOW_SKILLS=off` the extension is not declared;
+  read-only mode lists all four skills.
 - **`scripts/log_starshell_to_mlflow.py`** (maintainer tooling, not in the package): logs one arm of a
   StarShell benchmark run to MLflow next to the skill evals, with pass rates, tokens and cut results.
 - **`list_url` on `list_records` and `aggregate_records`**: with a query (or, on `list_records`, `order_by=`), the result
@@ -153,10 +160,16 @@
   2025-03-26, and that the tools, the resources and a tool call work on that session.
 
 ### Changed
-- **FastMCP is capped below 4.3** (`fastmcp>=4.1.3,<4.3`). The server loads its skills with a
-  FastMCP class that 4.2 deprecates and 4.3 removes, so the first 4.3 release would stop a fresh
-  install from starting. 4.1.3 (the lock) and 4.2 both work: the same tools, resources and
-  skills, checked on 4.2.10, which logs a deprecation warning at startup.
+- **FastMCP 4.2.8 or later** (`fastmcp>=4.2.8,<5`, was `>=4.1.3`). The skills are now served by
+  FastMCP's `fastmcp.skills.provider.SkillsDirectoryProvider`. The provider used before is
+  deprecated in 4.2 and removed in 4.3. The new one checks every skill folder against the Agent
+  Skills specification when the server starts, and stops the server if one fails; the four
+  packaged skills pass. Every `skill://` read returns the same bytes as in 0.9.3. The listing
+  changes in three ways, all from FastMCP: a skill's reference files have no description (it was
+  "File from <skill> skill"), `_manifest` is listed after a skill's other files instead of after
+  its `SKILL.md`, and the `_meta.fastmcp.skill` entry is gone. FastMCP 4.2 also advertises
+  `listChanged` for tools, resources and prompts, and resource `subscribe`, on `server/discover`.
+  The install no longer pulls in `keyring` and its dependencies.
 - **Breaking: `get_table_schema` and `servicenow://schema/{table_name}` return compact fields.** Each field
   has `name`, `label` and `type`. `reference` appears only on reference fields, `mandatory: true`
   only on mandatory fields, and `defined_in` only on fields inherited from a parent table.

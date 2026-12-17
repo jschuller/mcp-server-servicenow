@@ -129,6 +129,12 @@ class TestResourceRegistry:
 
     @pytest.mark.asyncio
     async def test_all_resources_have_description(self) -> None:
+        """Every resource but a skill's supporting files: FastMCP 4.2's skills
+        provider describes SKILL.md (the frontmatter description) and _manifest,
+        and leaves the reference files to their names, as SEP-2640 allows."""
         async with Client(mcp) as client:
             for r in await client.list_resources():
-                assert r.description, f"Resource '{r.uri}' has no description"
+                uri = str(r.uri)
+                if uri.startswith("skill://") and "/references/" in uri:
+                    continue
+                assert r.description, f"Resource '{uri}' has no description"

@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 import yaml
 from fastmcp import Client
+from fastmcp.skills import SkillsClientExtension
 
 from servicenow_mcp.server import init_services, mcp
 from servicenow_mcp.utils.config import (
@@ -165,6 +166,42 @@ class TestSkillContent:
         async with Client(mcp) as client:
             with pytest.raises(Exception):
                 await client.read_resource("skill://no-such-skill/SKILL.md")
+
+
+class TestSkillsExtension:
+    """SEP-2640 discovery: skills/list and skills/get on a modern connection."""
+
+    async def test_list_has_the_four_skills_with_frontmatter(self) -> None:
+        async with Client(mcp, extensions=[SkillsClientExtension()]) as client:
+            listing = await client.list_skills_mcp()
+        by_uri = {s.uri: s for s in listing.skills}
+        assert set(by_uri) == {f"skill://{n}/SKILL.md" for n in SKILL_NAMES}
+        for name in SKILL_NAMES:
+            entry = by_uri[f"skill://{name}/SKILL.md"]
+            # The frontmatter travels verbatim, licence and author included.
+            assert entry.frontmatter.root == _frontmatter(
+                SKILLS_ROOT / name / "SKILL.md"
+            )
+            assert entry.frontmatter.root["license"] == "MIT"
+            listed = {str(r.uri) for r in entry.resources}
+            assert f"skill://{name}/SKILL.md" in listed
+
+    async def test_get_known_and_unknown(self) -> None:
+        async with Client(mcp, extensions=[SkillsClientExtension()]) as client:
+            got = await client.get_skill_mcp("skill://servicenow-cmdb/SKILL.md")
+            assert got.skill.uri == "skill://servicenow-cmdb/SKILL.md"
+            with pytest.raises(Exception, match="Unknown skill URI"):
+                await client.get_skill_mcp("skill://no-such-skill/SKILL.md")
+
+    async def test_legacy_connection_has_no_skills_methods(self) -> None:
+        """The extension binds to 2026-07-28 connections only; resources serve the rest."""
+        async with Client(
+            mcp, mode="legacy", extensions=[SkillsClientExtension()]
+        ) as client:
+            with pytest.raises(RuntimeError):
+                await client.list_skills_mcp()
+            uris = {str(r.uri) for r in await client.list_resources()}
+        assert {f"skill://{n}/SKILL.md" for n in SKILL_NAMES} <= uris
 
 
 def test_skills_ship_as_package_data() -> None:

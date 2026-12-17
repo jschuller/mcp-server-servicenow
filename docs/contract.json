@@ -12,17 +12,18 @@
       "capabilities": {
         "logging": {},
         "prompts": {
-          "listChanged": false
+          "listChanged": true
         },
         "resources": {
-          "subscribe": false,
-          "listChanged": false
+          "subscribe": true,
+          "listChanged": true
         },
         "tools": {
-          "listChanged": false
+          "listChanged": true
         },
         "extensions": {
-          "io.modelcontextprotocol/ui": {}
+          "io.modelcontextprotocol/ui": {},
+          "io.modelcontextprotocol/skills": {}
         }
       }
     },
@@ -1498,11 +1499,7 @@
       "mimeType": "text/markdown",
       "_meta": {
         "fastmcp": {
-          "tags": [],
-          "skill": {
-            "name": "analyzing-access",
-            "is_manifest": false
-          }
+          "tags": []
         }
       }
     },
@@ -1513,39 +1510,27 @@
       "mimeType": "application/json",
       "_meta": {
         "fastmcp": {
-          "tags": [],
-          "skill": {
-            "name": "analyzing-access",
-            "is_manifest": true
-          }
+          "tags": []
         }
       }
     },
     {
       "name": "analyzing-access/references/access-errors.md",
       "uri": "skill://analyzing-access/references/access-errors.md",
-      "description": "File from analyzing-access skill",
       "mimeType": "text/markdown",
       "_meta": {
         "fastmcp": {
-          "tags": [],
-          "skill": {
-            "name": "analyzing-access"
-          }
+          "tags": []
         }
       }
     },
     {
       "name": "analyzing-access/references/acl-evaluation.md",
       "uri": "skill://analyzing-access/references/acl-evaluation.md",
-      "description": "File from analyzing-access skill",
       "mimeType": "text/markdown",
       "_meta": {
         "fastmcp": {
-          "tags": [],
-          "skill": {
-            "name": "analyzing-access"
-          }
+          "tags": []
         }
       }
     },
@@ -1556,11 +1541,7 @@
       "mimeType": "text/markdown",
       "_meta": {
         "fastmcp": {
-          "tags": [],
-          "skill": {
-            "name": "exploring-tables",
-            "is_manifest": false
-          }
+          "tags": []
         }
       }
     },
@@ -1571,39 +1552,27 @@
       "mimeType": "application/json",
       "_meta": {
         "fastmcp": {
-          "tags": [],
-          "skill": {
-            "name": "exploring-tables",
-            "is_manifest": true
-          }
+          "tags": []
         }
       }
     },
     {
       "name": "exploring-tables/references/history-and-references.md",
       "uri": "skill://exploring-tables/references/history-and-references.md",
-      "description": "File from exploring-tables skill",
       "mimeType": "text/markdown",
       "_meta": {
         "fastmcp": {
-          "tags": [],
-          "skill": {
-            "name": "exploring-tables"
-          }
+          "tags": []
         }
       }
     },
     {
       "name": "exploring-tables/references/query-syntax.md",
       "uri": "skill://exploring-tables/references/query-syntax.md",
-      "description": "File from exploring-tables skill",
       "mimeType": "text/markdown",
       "_meta": {
         "fastmcp": {
-          "tags": [],
-          "skill": {
-            "name": "exploring-tables"
-          }
+          "tags": []
         }
       }
     },
@@ -1614,11 +1583,7 @@
       "mimeType": "text/markdown",
       "_meta": {
         "fastmcp": {
-          "tags": [],
-          "skill": {
-            "name": "reviewing-update-sets",
-            "is_manifest": false
-          }
+          "tags": []
         }
       }
     },
@@ -1629,25 +1594,17 @@
       "mimeType": "application/json",
       "_meta": {
         "fastmcp": {
-          "tags": [],
-          "skill": {
-            "name": "reviewing-update-sets",
-            "is_manifest": true
-          }
+          "tags": []
         }
       }
     },
     {
       "name": "reviewing-update-sets/references/update-set-fields.md",
       "uri": "skill://reviewing-update-sets/references/update-set-fields.md",
-      "description": "File from reviewing-update-sets skill",
       "mimeType": "text/markdown",
       "_meta": {
         "fastmcp": {
-          "tags": [],
-          "skill": {
-            "name": "reviewing-update-sets"
-          }
+          "tags": []
         }
       }
     },
@@ -1658,11 +1615,7 @@
       "mimeType": "text/markdown",
       "_meta": {
         "fastmcp": {
-          "tags": [],
-          "skill": {
-            "name": "servicenow-cmdb",
-            "is_manifest": false
-          }
+          "tags": []
         }
       }
     },
@@ -1673,39 +1626,27 @@
       "mimeType": "application/json",
       "_meta": {
         "fastmcp": {
-          "tags": [],
-          "skill": {
-            "name": "servicenow-cmdb",
-            "is_manifest": true
-          }
+          "tags": []
         }
       }
     },
     {
       "name": "servicenow-cmdb/references/cmdb-tables.md",
       "uri": "skill://servicenow-cmdb/references/cmdb-tables.md",
-      "description": "File from servicenow-cmdb skill",
       "mimeType": "text/markdown",
       "_meta": {
         "fastmcp": {
-          "tags": [],
-          "skill": {
-            "name": "servicenow-cmdb"
-          }
+          "tags": []
         }
       }
     },
     {
       "name": "servicenow-cmdb/references/csdm5.md",
       "uri": "skill://servicenow-cmdb/references/csdm5.md",
-      "description": "File from servicenow-cmdb skill",
       "mimeType": "text/markdown",
       "_meta": {
         "fastmcp": {
-          "tags": [],
-          "skill": {
-            "name": "servicenow-cmdb"
-          }
+          "tags": []
         }
       }
     }

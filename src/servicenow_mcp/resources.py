@@ -10,8 +10,12 @@ Five hand-written resources:
   skill://exploring-tables/references/query-syntax.md
 
 Plus the four Agent Skills under src/servicenow_mcp/skills/, served by FastMCP's
-SkillsDirectoryProvider as skill://<name>/SKILL.md, skill://<name>/_manifest
-(SHA-256 per file) and skill://<name>/references/<file> — the SEP-2640 convention.
+SkillsDirectoryProvider (fastmcp.skills.provider, FastMCP 4.2+) as
+skill://<name>/SKILL.md, skill://<name>/_manifest (SHA-256 per file) and
+skill://<name>/references/<file>, and through the MCP skills extension
+(SEP-2640: skills/list and skills/get on 2026-07-28 connections). The provider
+checks every folder against the Agent Skills spec when it is built, so an
+invalid skill stops the server at startup instead of going missing.
 
 With SERVICENOW_SKILLS=off (``ServerConfig.skills``) neither the skills nor the
 query-syntax alias is registered: the alias is a skill reference file, and "off"
@@ -29,7 +33,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from fastmcp import FastMCP
-from fastmcp.server.providers.skills import SkillsDirectoryProvider
+from fastmcp.skills.provider import SkillsDirectoryProvider
 
 from servicenow_mcp.server import get_config, get_config_or_none, make_sn_request, mcp
 from servicenow_mcp.utils.http import (
@@ -320,7 +324,7 @@ def query_syntax_help() -> str:
 
 # The SKILL.md directories ship as package data. FastMCP's provider exposes
 # each as skill://<name>/SKILL.md plus a skill://<name>/_manifest (SHA-256 per
-# file) and, with supporting_files="resources", every reference file by URI.
+# file) and every reference file by URI, and registers the skills extension.
 _SKILLS_ROOT = Path(str(files("servicenow_mcp").joinpath("skills")))
 
 
@@ -332,9 +336,7 @@ def register_skills(server: FastMCP) -> None:
         mime_type="text/markdown",
         tags={"read"},
     )(query_syntax_help)
-    server.add_provider(
-        SkillsDirectoryProvider(roots=_SKILLS_ROOT, supporting_files="resources")
-    )
+    server.add_provider(SkillsDirectoryProvider(_SKILLS_ROOT))
 
 
 def _skills_configured() -> bool:
