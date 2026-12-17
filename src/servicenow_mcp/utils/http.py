@@ -289,7 +289,8 @@ def _mask_host(text: str, url: str) -> str:
     # A dotted host is masked wherever it starts: after "%2F", "_" or "@", and
     # inside a longer name that ends with it (masking too much is the safe
     # side). A single-label host ("localhost", "now") only as a word of its own,
-    # or after a percent-escape, so "now" in "servicenow" stays.
+    # or after a percent-escape, so "now" in "servicenow" stays. On the right,
+    # a letter, digit or "-" makes it another host (dev1.example.com-other.test).
     before = "" if "." in host else r"(?:(?<=%[0-9A-Fa-f]{2})|(?<![A-Za-z0-9_-]))"
     return re.sub(
         before + re.escape(host) + r"\.?(?::\d+)?(?![A-Za-z0-9-])",

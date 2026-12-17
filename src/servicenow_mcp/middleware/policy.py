@@ -106,7 +106,7 @@ def _described(value: Any) -> str:
     audit line, and the caller already has its own input."""
     if isinstance(value, str):
         return f"({len(value)} character{'' if len(value) == 1 else 's'})"
-    return f"(a {type(value).__name__}, not a string)"
+    return f"({type(value).__name__}, not a string)"
 
 
 def check_identifier(name: str, value: Any) -> None:
