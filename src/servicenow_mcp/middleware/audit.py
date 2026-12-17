@@ -172,11 +172,22 @@ def _error_text(exc: BaseException) -> str:
     invalid = _pydantic_error(exc)
     if invalid is not None:
         found = [
-            f"{'.'.join(str(part) for part in error['loc'])}: {error['type']}"
+            f"{_where(error)}: {error['type']}"
             for error in invalid.errors(include_url=False, include_input=False)
         ]
         return f"ValidationError: {'; '.join(found)}"
     return cause_chain(exc)
+
+
+# Error types whose location is a name the client chose, not one of ours.
+_CLIENT_NAMED = {"unexpected_keyword_argument", "extra_forbidden"}
+
+
+def _where(error: Any) -> str:
+    """An error's location, unless the client named it (an extra argument)."""
+    if error["type"] in _CLIENT_NAMED:
+        return "<unexpected argument>"
+    return ".".join(str(part) for part in error["loc"])
 
 
 def _pydantic_error(exc: BaseException) -> Optional[ValidationError]:

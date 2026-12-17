@@ -256,6 +256,11 @@ def test_identity_for_static_and_oauth_tokens(monkeypatch) -> None:
         ),
         (
             "list_records",
+            {"table_name": "incident", "password=hunter2abc": 1},
+            "ValidationError: <unexpected argument>: unexpected_keyword_argument",
+        ),
+        (
+            "list_records",
             {"table_name": "incident", "fields": "number,u_pw=hunter2abc"},
             "PolicyError: Invalid fields (22 characters): expected a "
             "comma-separated list of field names",
