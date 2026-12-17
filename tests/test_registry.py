@@ -146,4 +146,10 @@ def test_importing_the_server_keeps_fastmcp_listen_default() -> None:
 
     import servicenow_mcp.server  # noqa: F401
 
-    assert fastmcp.settings.enable_subscriptions_listen is True
+    # A fresh read of the defaults and the environment (FASTMCP_*): what any
+    # other server in the process would get had this module never been imported.
+    fresh = type(fastmcp.settings)()
+    assert (
+        fastmcp.settings.enable_subscriptions_listen
+        == fresh.enable_subscriptions_listen
+    )
