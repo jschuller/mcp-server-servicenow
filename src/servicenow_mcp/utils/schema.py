@@ -518,7 +518,8 @@ def fetch_table_schema(
             name = row.get("element")
             # A column a child table redefines (sys_id on every table, an
             # overridden label) is listed once, as the most specific table has it.
-            if not name or name in seen:
+            # A dictionary row whose element is not a string is no column.
+            if not isinstance(name, str) or not name or name in seen:
                 continue
             seen.add(name)
             fields.append(

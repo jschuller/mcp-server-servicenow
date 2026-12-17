@@ -1563,3 +1563,48 @@ def test_an_error_raised_with_a_message_only_has_no_facts() -> None:
     assert isinstance(error, ToolError)
     assert (error.status, error.details, error.diagnostics) == (None, {}, {})
     assert error.log_level == logging.DEBUG
+
+
+# --- answers of the wrong shape -----------------------------------------------
+
+SHAPE_CANARY = "canary-shape-4Rk9"
+WRONG_SHAPES = {
+    "list of records": {"result": [{"name": "glide.x", "value": SHAPE_CANARY}]},
+    "string": {"result": SHAPE_CANARY},
+    "whole answer a list": [{"value": SHAPE_CANARY}],
+}
+ONE_RECORD_CALLS = [
+    ("get_record", {"table_name": "incident", "sys_id": "a" * 32}),
+    ("get_ci", {"sys_id": "a" * 32}),
+    ("get_update_set", {"sys_id": "a" * 32}),
+    ("create_record", {"table_name": "incident", "data": {"short_description": "x"}}),
+    ("update_ci", {"sys_id": "a" * 32, "data": {"name": "x"}}),
+    ("aggregate_records", {"table_name": "incident"}),
+]
+
+
+@pytest.mark.parametrize("shape", list(WRONG_SHAPES))
+@pytest.mark.parametrize(("tool", "args"), ONE_RECORD_CALLS)
+async def test_an_answer_of_the_wrong_shape_is_named_by_type_only(
+    logged: _Records, tmp_path, tool: str, args: dict[str, Any], shape: str
+) -> None:
+    """FastMCP would quote a record it cannot return; the server names the shape."""
+    if tool == "aggregate_records" and shape == "list of records":
+        pytest.skip("a list of objects is a grouped Stats answer")
+    init_test_services(instance_url=BASE)
+    log = tmp_path / "audit.jsonl"
+    audit.configure_audit_log(str(log), transport="streamable-http")
+    with (
+        over("streamable-http"),
+        patch(REQUEST, return_value=response(200, WRONG_SHAPES[shape])),
+    ):
+        async with Client(mcp) as client:
+            result = await client.call_tool(tool, args, raise_on_error=False)
+    said = result.content[0].text
+    assert result.is_error is True
+    assert said.startswith("Unexpected answer from ServiceNow: "), said
+    assert said.endswith("Its content is not shown.")
+    formatter = logging.Formatter()
+    for text in (said, log.read_text(), *map(formatter.format, logged.records)):
+        assert SHAPE_CANARY not in text
+    assert not [r for r in logged.records if r.levelno >= logging.ERROR]
