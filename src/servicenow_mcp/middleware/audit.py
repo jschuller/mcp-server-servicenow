@@ -25,7 +25,12 @@ from mcp.types import TextContent
 from pydantic import ValidationError
 
 from servicenow_mcp.auth.auth_manager import AuthError
-from servicenow_mcp.middleware.policy import SCHEMA_URI_RE, PolicyError, resolve_table
+from servicenow_mcp.middleware.policy import (
+    IDENTIFIER_RE,
+    SCHEMA_URI_RE,
+    PolicyError,
+    resolve_table,
+)
 from servicenow_mcp.utils.causes import cause_chain
 from servicenow_mcp.utils.http import ServiceNowAPIError
 from servicenow_mcp.middleware.response_limit import TRUNCATED_META
@@ -179,6 +184,26 @@ def _error_text(exc: BaseException) -> str:
     return cause_chain(exc)
 
 
+def _logged_limit(limit: Any) -> Optional[int]:
+    """``limit`` as the number the tool will use, or None.
+
+    The middleware sees the arguments before validation, which accepts "20",
+    20.0 and True as 20, 20 and 1. Anything else is the client's text and is
+    not logged.
+    """
+    if isinstance(limit, bool):
+        return int(limit)
+    if isinstance(limit, int):
+        return limit
+    if isinstance(limit, float) and limit.is_integer():
+        return int(limit)
+    if isinstance(limit, str):
+        digits = limit.strip()
+        if digits.isascii() and digits.isdigit() and len(digits) <= 9:
+            return int(digits)
+    return None
+
+
 # Error types whose location is a name the client chose, not one of ours.
 _CLIENT_NAMED = {"unexpected_keyword_argument", "extra_forbidden"}
 
@@ -253,16 +278,15 @@ class AuditMiddleware(Middleware):
         record = _base_record("tool_call", name)
         record["table"] = resolve_table(name, arguments)
         sys_id = arguments.get("sys_id") or arguments.get("update_set_sys_id")
-        record["sys_id"] = sys_id if isinstance(sys_id, str) else None
+        # Only a well-formed one: a refused value is the client's text.
+        record["sys_id"] = (
+            sys_id if isinstance(sys_id, str) and IDENTIFIER_RE.match(sys_id) else None
+        )
         query = arguments.get("query")
         record["query"] = redact_query(query) if isinstance(query, str) else None
         data = arguments.get("data")
         record["data_keys"] = sorted(data) if isinstance(data, dict) else None
-        # Only a number: a value that fails validation is the client's text.
-        limit = arguments.get("limit")
-        record["limit"] = (
-            limit if isinstance(limit, int) and not isinstance(limit, bool) else None
-        )
+        record["limit"] = _logged_limit(arguments.get("limit"))
         record["tags"] = await _tool_tags(name)
         start = time.perf_counter()
         try:

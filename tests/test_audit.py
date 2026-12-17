@@ -255,6 +255,12 @@ def test_identity_for_static_and_oauth_tokens(monkeypatch) -> None:
             None,
         ),
         (
+            "get_record",
+            {"table_name": "incident", "sys_id": "u_pw=hunter2abc"},
+            "PolicyError: Invalid sys_id (15 characters): only letters, digits and "
+            "underscores are allowed",
+        ),
+        (
             "list_records",
             {"table_name": "incident", "limit": "u_pw=hunter2abc"},
             "ValidationError: limit: int_parsing",
@@ -302,3 +308,20 @@ async def test_the_audit_error_never_repeats_an_argument_value(
             "PolicyError: Query rejected: unsafe javascript:"
         )
         assert "(at character 1)" in line["error"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("sent", "logged"), [(5, 5), ("20", 20), (" 20", 20), (20.0, 20), (True, 1)]
+)
+async def test_a_limit_validation_accepts_is_logged_as_its_number(
+    captured: _Capture, sn_mock: Mock, sent: Any, logged: int
+) -> None:
+    """The middleware sees arguments before validation coerces them."""
+    init_test_services()
+    async with Client(mcp) as client:
+        await client.call_tool(
+            "list_records", {"table_name": "incident", "limit": sent}
+        )
+    (line,) = captured.lines
+    assert line["outcome"] == "ok" and line["limit"] == logged
