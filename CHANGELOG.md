@@ -176,8 +176,8 @@
   `subscribe`; the server turns it off, because it never sends a change notification, so the
   capabilities stay as in 0.9.3 and no listen streams are held open. The install no longer pulls
   in `authlib`, `keyring` and their dependencies.
-- **Over HTTP on a loopback address, a request whose `Host` is not that address is refused with
-  421.** FastMCP 4.2.9 added this guard against DNS rebinding (GHSA-8wrm-97hg-3347, which affected
+- **Breaking for a tunnel or reverse proxy in front of a `127.0.0.1` listener: over HTTP on a
+  loopback address, a request whose `Host` is not that address is refused with 421.** FastMCP 4.2.9 added this guard against DNS rebinding (GHSA-8wrm-97hg-3347, which affected
   earlier versions with this server's default `MCP_HOST=127.0.0.1`). A server reached through a
   tunnel or reverse proxy that forwards its public host name needs that name in
   `FASTMCP_HTTP_ALLOWED_HOSTS` (a JSON list, for example `["mcp.example.com"]`). The server logs

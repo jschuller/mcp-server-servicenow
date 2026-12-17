@@ -130,6 +130,14 @@ and refuses to start a non-stdio transport unless `MCP_OAUTH_*` or
 default — set `MCP_HOST=0.0.0.0` to listen on all interfaces (the Docker image
 does this, since the container boundary provides the isolation).
 
+On a loopback bind, FastMCP (4.2.9 and later) refuses a request whose `Host`
+header is not the bound address with `421 Misdirected Request`, which protects a
+local server from DNS rebinding. A tunnel or reverse proxy in front of a
+`127.0.0.1` listener usually forwards its public host name, so add that name:
+`FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'` (a JSON list; `*` patterns
+work). The server logs the first refused host. A `0.0.0.0` bind, as in the
+Docker image, is not checked.
+
 ### OAuth 2.1 + PKCE (recommended for production)
 
 When deployed with OAuth, each user authenticates with their own ServiceNow credentials. The server acts as an OAuth proxy: it handles DCR and consent locally, redirects users to ServiceNow for login, then exchanges the auth code for SN tokens server-side.
