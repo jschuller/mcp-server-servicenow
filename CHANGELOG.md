@@ -160,7 +160,7 @@
   2025-03-26, and that the tools, the resources and a tool call work on that session.
 
 ### Changed
-- **FastMCP 4.2** (`fastmcp>=4.2.8,<4.3`, was `>=4.1.3,<5`). The skills are now read as package
+- **FastMCP 4.2** (`fastmcp>=4.2.10,<4.3`, was `>=4.1.3,<5`). The skills are now read as package
   data and served by FastMCP's `fastmcp.skills.provider.SkillCatalogProvider`; the provider used
   before is deprecated in 4.2 and removed in 4.3. Each skill is checked against the Agent Skills
   specification when the server starts, and a skill that fails, or an install with no packaged
@@ -176,6 +176,12 @@
   `subscribe`; the server turns it off, because it never sends a change notification, so the
   capabilities stay as in 0.9.3 and no listen streams are held open. The install no longer pulls
   in `authlib`, `keyring` and their dependencies.
+- **Over HTTP on a loopback address, a request whose `Host` is not that address is refused with
+  421.** FastMCP 4.2.9 added this guard against DNS rebinding (GHSA-8wrm-97hg-3347, which affected
+  earlier versions with this server's default `MCP_HOST=127.0.0.1`). A server reached through a
+  tunnel or reverse proxy that forwards its public host name needs that name in
+  `FASTMCP_HTTP_ALLOWED_HOSTS` (a JSON list, for example `["mcp.example.com"]`). The server logs
+  the refused host once. A server bound to `0.0.0.0`, as in the Docker image, is not affected.
 - **Breaking: `get_table_schema` and `servicenow://schema/{table_name}` return compact fields.** Each field
   has `name`, `label` and `type`. `reference` appears only on reference fields, `mandatory: true`
   only on mandatory fields, and `defined_in` only on fields inherited from a parent table.
