@@ -791,7 +791,8 @@ def _refused_list(monkeypatch: pytest.MonkeyPatch, table_name: str) -> str:
         Mock(
             side_effect=ServiceNowAPIError(
                 f"Access denied (403). The user may lack permissions for this "
-                f"API. URL: {url}"
+                f"API. URL: {url}",
+                status=403,
             )
         ),
     )

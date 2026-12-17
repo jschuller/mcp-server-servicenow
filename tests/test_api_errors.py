@@ -1638,3 +1638,24 @@ async def test_json_nested_too_deeply_is_an_api_error(
     assert "[[[" not in said and "Stack overflow" not in said
     assert len(_warnings(logged)) == 1
     assert not [r for r in logged.records if r.levelno >= logging.ERROR]
+
+
+async def test_the_sys_choice_hint_keeps_the_refusal_facts(
+    served: None, logged: _Records
+) -> None:
+    """The hint is added to the refusal, not put in place of it."""
+    with (
+        over("streamable-http"),
+        patch(REQUEST, return_value=response(403, NOT_AUTHORIZED)),
+    ):
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "list_records", {"table_name": "sys_choice"}, raise_on_error=False
+            )
+    said = result.content[0].text
+    assert said.startswith("Access denied (403). ") and "personalize_choices" in said
+    (warning,) = _warnings(logged)
+    assert warning["kind"] == "forbidden" and warning["status"] == 403
+    assert warning["path"] == "/api/now/table/sys_choice"
+    assert warning["headers"]["X-Transaction-ID"] == TXN
+    assert "message" not in warning

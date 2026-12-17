@@ -546,8 +546,15 @@ def list_records(
     try:
         response = make_sn_request("GET", url, config.timeout, params=query_params)
     except ServiceNowAPIError as exc:
-        if table_name == "sys_choice" and "(403)" in str(exc):
-            raise ServiceNowAPIError(f"{exc} | Hint: {SYS_CHOICE_HINT}") from exc
+        if table_name == "sys_choice" and exc.status == 403:
+            # The same facts as the refusal, so its WARNING line keeps the
+            # status, path and X-Transaction-ID.
+            raise ServiceNowAPIError(
+                f"{exc} | Hint: {SYS_CHOICE_HINT}",
+                status=exc.status,
+                details={**exc.details, "hint": SYS_CHOICE_HINT},
+                diagnostics=exc.diagnostics,
+            ) from exc
         raise
     data = parse_json_response(response, url)
     result = result_rows(data)

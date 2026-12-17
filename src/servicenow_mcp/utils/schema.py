@@ -82,12 +82,10 @@ CHOICES_FAILED = (
 def _refused(exc: BaseException) -> bool:
     """Whether a request failed with HTTP 403 itself.
 
-    api_request words a 403 as "Access denied (403)." at the start; other
-    errors can quote a response body that happens to contain "(403)".
+    By the status api_request records, not by the text: an instance's own error
+    message can say "(403)", and over HTTP the text is reworded.
     """
-    return isinstance(exc, ServiceNowAPIError) and str(exc).startswith(
-        "Access denied (403)"
-    )
+    return isinstance(exc, ServiceNowAPIError) and exc.status == 403
 
 
 def choices_refused(table_name: str) -> str:
