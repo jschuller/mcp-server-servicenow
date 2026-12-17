@@ -322,3 +322,24 @@ async def test_a_limit_validation_accepts_is_logged_as_its_number(
         )
     (line,) = captured.lines
     assert line["outcome"] == "ok" and line["limit"] == logged
+
+
+@pytest.mark.asyncio
+async def test_a_refused_schema_uri_is_logged_as_its_template(
+    captured: _Capture,
+) -> None:
+    init_test_services()
+    async with Client(mcp) as client:
+        with pytest.raises(Exception):
+            await client.read_resource("servicenow://schema/u_pw=hunter2abc")
+    (line,) = captured.lines
+    assert "hunter2abc" not in json.dumps(line)
+    assert line["name"] == "servicenow://schema/{table_name}"
+    assert "table" not in line and line["outcome"] == "denied"
+
+
+@pytest.mark.parametrize("huge", [10**30, -(10**30), 1e300])
+def test_a_huge_limit_is_not_logged(huge: Any) -> None:
+    from servicenow_mcp.middleware.audit import _logged_limit
+
+    assert _logged_limit(huge) is None

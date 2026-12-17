@@ -194,8 +194,8 @@ def _logged_limit(limit: Any) -> Optional[int]:
     if isinstance(limit, bool):
         return int(limit)
     if isinstance(limit, int):
-        return limit
-    if isinstance(limit, float) and limit.is_integer():
+        return limit if abs(limit) < 10**9 else None
+    if isinstance(limit, float) and limit.is_integer() and abs(limit) < 10**9:
         return int(limit)
     if isinstance(limit, str):
         digits = limit.strip()
@@ -314,9 +314,13 @@ class AuditMiddleware(Middleware):
             return await call_next(context)
 
         uri = str(context.message.uri)
-        record = _base_record("resource_read", uri)
         match = SCHEMA_URI_RE.match(uri)
-        record["table"] = match.group("table") if match else None
+        table = match.group("table") if match else None
+        if table is not None and not IDENTIFIER_RE.match(table):
+            # A refused table name is the client's text: log the template.
+            uri, table = "servicenow://schema/{table_name}", None
+        record = _base_record("resource_read", uri)
+        record["table"] = table
 
         start = time.perf_counter()
         try:
