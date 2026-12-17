@@ -41,7 +41,21 @@
   error text: its `list_url` carries the instance host and the query on purpose, on every
   transport, as the link to the same rows in the instance's list view.
 - Over HTTP the instance host is removed from ServiceNow's own error text however it is
-  written there: in any case, with a trailing dot or with an explicit port.
+  written there: in any case, with a trailing dot or with an explicit port, and before that
+  text is cut to length.
+- **The audit line's `error` keeps only text this server wrote.** It used to be the first 200
+  characters of any exception: a call that failed validation quoted its arguments (a value
+  written, a filter beside the masked `query` field), and a refused `javascript:` query quoted
+  the query. Now this server's own errors keep their text; a validation error names the
+  argument and the reason (`ValidationError: table_name: missing_argument`); anything else is
+  named by its classes (`ToolError <- RuntimeError`). The `javascript:` refusal gives the
+  expression's position instead of quoting it.
+- **An answer of the wrong shape is named by its type, not shown.** A Table API answer whose
+  `result` was not the object or list a tool expects (a string, a number, a list for one
+  record) failed inside FastMCP with an error that quoted it. Now the tool says, for example,
+  `Unexpected answer from ServiceNow: a string as the result, where one record was expected.
+  Its content is not shown.`, and JSON nested
+  too deeply to parse is an API error, not a traceback.
 - **The audit line's query masking takes linear time.** The pattern that masks password-,
   secret- and token-like values needed quadratic time on a long run of such words (11 seconds
   for 64 KB), on the event loop, where it held up every other request. It is bounded now, and a
