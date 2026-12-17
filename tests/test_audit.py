@@ -164,6 +164,25 @@ async def test_file_target_writes_json_lines(tmp_path, sn_mock: Mock) -> None:
     assert len(lines) == 1 and lines[0]["name"] == "list_records"
 
 
+def test_redact_query_logs_a_huge_query_by_its_length_only() -> None:
+    limit = audit.QUERY_MAX_INPUT
+    assert audit.redact_query("a" * (limit + 1)) == (
+        f"<query of {limit + 1} characters, not logged>"
+    )
+    kept = audit.redact_query("password=x^" + "a" * (limit - 11))
+    assert kept.startswith("password=[REDACTED]^") and kept.endswith("…")
+
+
+def test_redact_query_masking_is_linear_in_a_run_of_keywords() -> None:
+    """Unbounded, the field-name part made a 64 KB run of keywords take ~11 s."""
+    import time
+
+    run = "password" * 8000  # 64,000 characters, no operator
+    start = time.perf_counter()
+    audit._REDACT_RE.sub(r"\1[REDACTED]", run)
+    assert time.perf_counter() - start < 1.0
+
+
 def test_redact_query_masks_sensitive_values() -> None:
     q = "active=true^user_password=abc^api_keyLIKEsecret^nameSTARTSWITHbob"
     assert audit.redact_query(q) == (

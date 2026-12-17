@@ -4,7 +4,8 @@ Lines go to ``stderr`` by default (``--audit-log stderr``), to a file
 (``--audit-log /path/audit.jsonl``) or nowhere (``--audit-log off``). Never
 stdout: on stdio transport that is the protocol channel. Written values are
 never logged, only the ``data`` keys; the encoded query is logged redacted
-(secret-like values masked) and truncated, so it can hold filter values.
+(secret-like values masked) and truncated, so it can hold filter values. A
+query too long to be worth reading is not logged at all, only its length.
 """
 
 from __future__ import annotations
@@ -29,6 +30,10 @@ AUDIT_LOGGER_NAME = "servicenow_mcp.audit"
 TRUNCATION_SUFFIX = "\n\n[Response truncated due to size limit]"
 RUN_ID = uuid.uuid4().hex
 QUERY_MAX_CHARS = 200
+# The line keeps 200 characters of a query; one longer than this is no
+# filter a person wrote, and masking it would be work done on the event loop
+# for nothing.
+QUERY_MAX_INPUT = 4000
 
 logger = logging.getLogger(AUDIT_LOGGER_NAME)
 logger.propagate = False
@@ -36,8 +41,11 @@ logger.propagate = False
 _enabled = False
 _transport = "stdio"
 
+# The rest of a field name and the space before its operator are bounded
+# (a column name has at most 80 characters): unbounded, a run of keywords
+# with no operator costs quadratic time.
 _REDACT_RE = re.compile(
-    r"(?i)((?:password|secret|token|api_key|apikey)[A-Za-z0-9_]*\s*"
+    r"(?i)((?:password|secret|token|api_key|apikey)[A-Za-z0-9_]{0,80}\s{0,8}"
     r"(?:!=|=|LIKE|STARTSWITH|ENDSWITH|IN))([^^]*)"
 )
 
@@ -73,7 +81,12 @@ def is_enabled() -> bool:
 
 
 def redact_query(query: str) -> str:
-    """Mask values of password/secret/token-like fields and cap the length."""
+    """Mask values of password/secret/token-like fields and cap the length.
+
+    Linear in the query's length, and bounded.
+    """
+    if len(query) > QUERY_MAX_INPUT:
+        return f"<query of {len(query)} characters, not logged>"
     masked = _REDACT_RE.sub(r"\1[REDACTED]", query)
     if len(masked) > QUERY_MAX_CHARS:
         return masked[:QUERY_MAX_CHARS] + "…"
