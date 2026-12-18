@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [main]
 
-# Supply-chain baseline (homelab-governance, 2026-10-20): every action pinned to a full commit SHA with its tag as a
+# Supply-chain baseline (2026-10-20): every action pinned to a full commit SHA with its tag as a
 # comment, every tool by exact version (and sha256 where it is a download), checkouts keep no token. The workflow
 # grants nothing; each job asks for exactly what it needs.
 permissions: {}

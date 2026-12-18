@@ -43,9 +43,8 @@ The live tier reads the instance URL and credentials from the environment only
 `SERVICENOW_PASSWORD`, or `SERVICENOW_CLIENT_ID` and `SERVICENOW_CLIENT_SECRET`). It never reads
 a `.env` file, and it shows no credential values. When the variables are missing, the tier is one
 FAIL line that says so. Start the command under a secret-store launcher, never with values typed on
-the command line. On the maintainer's machine, load the `servicenow-homelab` skill first: it names
-the instance, the read-only identity and the `with-secrets` line to use. Do not copy those names
-into this repository, which is public. `get_table_schema` needs the `personalize_dictionary`
+the command line. On the maintainer's machine, the private notes name the instance, the read-only identity and the
+launcher line to use. Do not copy those names into this repository, which is public. `get_table_schema` needs the `personalize_dictionary`
 role, so `live-result-size` fails with a 403 for an identity without it; the FAIL line says so.
 
 ## Reading the output

@@ -8,7 +8,7 @@ Credentials come only from the environment (SERVICENOW_* variables, as the
 server itself reads them), so launch it under a secret-store wrapper, never
 with values in a file:
 
-    with-secrets SERVICENOW_API_KEY=svc/homelab/servicenow-<instance>-apikey -- \\
+    <secret-launcher> SERVICENOW_API_KEY=<store item> -- \\
       env SERVICENOW_INSTANCE_URL=https://<instance>.service-now.com \\
           SERVICENOW_AUTH_TYPE=api_key \\
       uv run python scripts/stdio_smoke.py --profile readonly

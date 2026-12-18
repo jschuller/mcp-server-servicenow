@@ -3,7 +3,7 @@
 Credentials come only from the environment, as the server itself reads them;
 launch under a secret-store wrapper rather than keeping values in a file:
 
-    with-secrets SERVICENOW_API_KEY=svc/homelab/servicenow-<instance>-apikey -- \\
+    <secret-launcher> SERVICENOW_API_KEY=<store item> -- \\
       env SERVICENOW_INSTANCE_URL=https://<instance>.service-now.com \\
       uv run pytest tests/integration/ -v
 

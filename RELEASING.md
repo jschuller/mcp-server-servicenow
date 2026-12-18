@@ -81,7 +81,7 @@ the release (see Failure modes).
    under a secret-store launcher, never from a file:
 
    ```sh
-   with-secrets SERVICENOW_API_KEY=svc/homelab/servicenow-<pdi>-apikey -- env \
+   with-secrets SERVICENOW_API_KEY=svc/<scope>/servicenow-<pdi>-apikey -- env \
      SERVICENOW_INSTANCE_URL=https://<pdi>.service-now.com \
      SERVICENOW_AUTH_TYPE=api_key \
      sh -c 'uv run pytest tests/integration/ -v -rs && uv run python scripts/stdio_smoke.py --profile readonly --expect-tools 13 && uv run mcp-server-servicenow --check'
@@ -151,24 +151,17 @@ the release (see Failure modes).
      the rest 0, so read the `NOTES` column before treating a low score as a
      regression (`--eval-summary` refuses such a run). Not a gate yet: the owner
      decides the suite's size and cadence.
-   - Log a finished run to MLflow (the maintainer's homelab; optional):
+   - Optional, maintainer only: log a finished run to the maintainer's MLflow server.
      `scripts/log_evals_to_mlflow.py` writes one run per `evals/results/<timestamp>`
-     folder (default: the newest) into the experiment `mcp-servicenow-evals`, after the
-     homelab MLflow standard: per-arm pass rate, run counts, mean score and cost as
-     metrics, the case set (names and a digest, no prompts) as a dataset input. A folder
-     already logged is skipped; `--dry-run` prints the run and contacts nothing.
-     ```sh
-     MLFLOW_TRACKING_URI=http://127.0.0.1:5001 MLFLOW_TRACKING_USERNAME=homelab-service \
-       with-secrets MLFLOW_TRACKING_PASSWORD=svc/observability/mlflow-service-password -- \
-       uv run --frozen --isolated --group mlflow python scripts/log_evals_to_mlflow.py
-     ```
-     `--isolated` leaves `.venv` alone and `--frozen` leaves `uv.lock` alone. Exit 0
-     logged or already logged, 1 MLflow failed, 2 bad input.
-   - A StarShell (ServiceNow WorkArena) run goes in the same experiment, one MLflow run per
-     arm: `scripts/log_starshell_to_mlflow.py <arm folder> --name <key> [--include
-     '<folder glob>' ...] [--server <build>] [--harness <commit>] [--note <text>]`, with
-     the same login line. It logs pass rate, per task type pass rate, tokens, tool calls
-     and the tasks whose tool results the harness cut; never goals or answers.
+     folder (default: the newest) into the experiment `mcp-servicenow-evals`: per-arm pass
+     rate, run counts, mean score and cost as metrics, and the case set (names and a
+     digest, no prompts) as a dataset input. A folder already logged is skipped;
+     `--dry-run` prints the run and contacts nothing. Exit 0 logged or already logged,
+     1 MLflow failed, 2 bad input. `scripts/log_starshell_to_mlflow.py` logs a StarShell
+     (ServiceNow WorkArena) run the same way, one MLflow run per arm, with pass rates,
+     tokens and tool calls, never goals or answers. Both read `MLFLOW_TRACKING_*` from the
+     environment and run with `uv run --frozen --isolated --group mlflow python …`; the
+     server address and login are in the maintainer's private notes.
 
 4. Push the release branch, open the PR and wait for CI green — the test matrix
    (3.11–3.14) plus the `package` job (version consistency, `uv lock --check`,
