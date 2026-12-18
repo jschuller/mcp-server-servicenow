@@ -1012,11 +1012,23 @@ class TestBaseUrlGuardServed:
         assert codes["foreign host /mcp"] == 421
         assert codes["foreign origin /mcp"] == 403
 
-    def test_log_names_the_base_host_when_already_configured(self, monkeypatch, caplog):
+    @pytest.mark.parametrize(
+        "setting, value",
+        [
+            ("http_allowed_hosts", ["mcp.example.com"]),
+            (
+                "http_allowed_origins",
+                ["https://mcp.example.com", "https://app.example.com"],
+            ),
+        ],
+    )
+    def test_log_names_the_base_host_when_already_configured(
+        self, monkeypatch, caplog, setting, value
+    ):
         import fastmcp
 
         caplog.set_level("INFO", logger="servicenow_mcp.cli")
-        monkeypatch.setattr(fastmcp.settings, "http_allowed_hosts", ["mcp.example.com"])
+        monkeypatch.setattr(fastmcp.settings, setting, value)
         self._served_app(monkeypatch, "127.0.0.1")
         assert "also accepting mcp.example.com (from --mcp-base-url)" in caplog.text
 
