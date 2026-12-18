@@ -561,7 +561,10 @@ def _base_url_host(base_url: str) -> Optional[str]:
     with '*' gives None: FastMCP matches its lists as patterns, so a URL must
     never widen them.
     """
-    parts = urlsplit(base_url)
+    try:
+        parts = urlsplit(base_url)
+    except ValueError:
+        return None  # e.g. unbalanced brackets: add nothing, never stop startup
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return None
     if "*" in parts.hostname:
@@ -592,10 +595,10 @@ def _base_url_guard_allowlists(host: str, base_url: Optional[str]) -> dict:
 
     if fastmcp.settings.http_host_origin_protection is False:
         return {}  # the operator turned the check off: nothing to add
-    parts = urlsplit(base_url)
     public_host = _base_url_host(base_url)
     if public_host is None:
         return {}
+    parts = urlsplit(base_url)
     try:
         port = f":{parts.port}" if parts.port else ""
     except ValueError:
