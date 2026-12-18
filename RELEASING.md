@@ -81,7 +81,7 @@ the release (see Failure modes).
    under a secret-store launcher, never from a file:
 
    ```sh
-   with-secrets SERVICENOW_API_KEY=svc/<scope>/servicenow-<pdi>-apikey -- env \
+   <secret-launcher> SERVICENOW_API_KEY=<store item> -- env \
      SERVICENOW_INSTANCE_URL=https://<pdi>.service-now.com \
      SERVICENOW_AUTH_TYPE=api_key \
      sh -c 'uv run pytest tests/integration/ -v -rs && uv run python scripts/stdio_smoke.py --profile readonly --expect-tools 13 && uv run mcp-server-servicenow --check'
