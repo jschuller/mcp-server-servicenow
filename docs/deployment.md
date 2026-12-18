@@ -131,15 +131,16 @@ default — set `MCP_HOST=0.0.0.0` to listen on all interfaces (the Docker image
 does this, since the container boundary provides the isolation).
 
 On a loopback bind, FastMCP (4.2.9 and later) refuses a request whose `Host`
-header is not the bound address with `421 Misdirected Request`, which protects a
+header is not the bound address with `421 Misdirected Request`, and a
+browser-style `Origin` that is not the server's own with 403, which protects a
 local server from DNS rebinding. A tunnel or reverse proxy in front of a
-`127.0.0.1` listener usually forwards its public host name, so add that name:
+`127.0.0.1` listener usually forwards its public host name. The server accepts
+the host and origin of `--mcp-base-url` (`MCP_BASE_URL`) on its own, and logs
+that it does. Without a base URL (static tokens only), or for further names, set
 `FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'` (a JSON list; `*` patterns
-work). This covers the OAuth routes too: `--mcp-base-url` alone does not allow
-its host. A browser-style `Origin` header that is not the server's own gets 403;
-behind a proxy that does not send `X-Forwarded-Proto`, also set
-`FASTMCP_HTTP_ALLOWED_ORIGINS='["https://mcp.example.com"]'`. The server logs the
-first refused host. A `0.0.0.0` bind, as in the Docker image, is not checked.
+work) and, for browser clients, `FASTMCP_HTTP_ALLOWED_ORIGINS='["https://mcp.example.com"]'`.
+The server logs the first refused host. A `0.0.0.0` bind, as in the Docker image,
+is not checked.
 
 ### OAuth 2.1 + PKCE (recommended for production)
 

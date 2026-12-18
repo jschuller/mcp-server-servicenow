@@ -5,14 +5,16 @@
 ### Security
 - **DNS rebinding against an HTTP server on a loopback address is blocked (FastMCP 4.2.9+,
   GHSA-8wrm-97hg-3347, rated high; fastmcp 4.0.0 to 4.2.8 were affected, 0.9.3 locked 4.1.3).**
-  **Breaking for a tunnel or reverse proxy in front of a `127.0.0.1` listener:** a request whose
-  `Host` is not the bound address is refused with 421, OAuth metadata and callback routes
-  included, even when `--mcp-base-url` names the public host. Add that name to
-  `FASTMCP_HTTP_ALLOWED_HOSTS` (a JSON list, for example `["mcp.example.com"]`); the server logs
-  the first refused host. A browser-style `Origin` that is not the server's own is refused with
-  403: behind a proxy that does not send `X-Forwarded-Proto`, also set
-  `FASTMCP_HTTP_ALLOWED_ORIGINS` (`["https://mcp.example.com"]`). Clients that send no `Origin`
-  are unaffected. A server bound to `0.0.0.0`, as in the Docker image, is not checked.
+  On a `127.0.0.1` listener, a request whose `Host` is not the bound address is refused with 421,
+  and a browser-style `Origin` that is not the server's own with 403, OAuth metadata and
+  callback routes included. The host and origin of `--mcp-base-url` (`MCP_BASE_URL`) are
+  accepted automatically, so an OAuth deployment behind a tunnel or reverse proxy keeps working.
+  **Breaking for a tunnel or reverse proxy in front of a `127.0.0.1` listener without
+  `--mcp-base-url`** (static tokens only): add the public name to `FASTMCP_HTTP_ALLOWED_HOSTS`
+  (a JSON list, for example `["mcp.example.com"]`), and for browser clients its origin to
+  `FASTMCP_HTTP_ALLOWED_ORIGINS`; the server logs the first refused host. Clients that send no
+  `Origin` are unaffected by the Origin check. A server bound to `0.0.0.0`, as in the Docker
+  image, is not checked.
 - **This server's error text, its log lines and its audit line quote no response body, on any
   transport.** An error used to carry up to 500 characters of a non-OK response body and the
   first 200 characters of a 200 response that was not valid JSON, in the tool result and in the

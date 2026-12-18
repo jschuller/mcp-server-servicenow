@@ -784,3 +784,201 @@ class TestDotenv:
         mock_run.assert_not_called()
         assert "instance URL" not in caplog.text
         assert "Username and password required" in caplog.text
+
+
+class TestBaseUrlGuardAllowlists:
+    """--mcp-base-url's host passes FastMCP's loopback Host/Origin guard (4.2.9+)."""
+
+    @pytest.fixture(autouse=True)
+    def _no_configured_lists(self, monkeypatch):
+        import fastmcp
+
+        monkeypatch.setattr(fastmcp.settings, "http_allowed_hosts", None)
+        monkeypatch.setattr(fastmcp.settings, "http_allowed_origins", None)
+
+    def test_loopback_bind_allows_the_base_url_host_and_origin(self):
+        got = cli._base_url_guard_allowlists("127.0.0.1", "https://mcp.example.com")
+        assert got == {
+            "allowed_hosts": ["127.0.0.1", "mcp.example.com"],
+            "allowed_origins": ["https://mcp.example.com"],
+        }
+
+    @pytest.mark.parametrize("host", ["0.0.0.0", "::", "192.168.1.5", "mcp.local"])
+    def test_other_binds_get_nothing(self, host):
+        # FastMCP runs no Host check on these binds, so there is nothing to add.
+        assert cli._base_url_guard_allowlists(host, "https://mcp.example.com") == {}
+
+    @pytest.mark.parametrize(
+        "base", [None, "", "mcp.example.com", "ftp://mcp.example.com"]
+    )
+    def test_no_usable_base_url_gets_nothing(self, base):
+        assert cli._base_url_guard_allowlists("127.0.0.1", base) == {}
+
+    @pytest.mark.parametrize("host", ["localhost", "::1", "[::1]", "127.0.0.2"])
+    def test_every_loopback_spelling_counts(self, host):
+        assert cli._base_url_guard_allowlists(host, "https://mcp.example.com")
+
+    def test_port_and_userinfo(self):
+        got = cli._base_url_guard_allowlists(
+            "127.0.0.1", "https://user@mcp.example.com:8443/base"
+        )
+        assert got["allowed_hosts"][-1] == "mcp.example.com"
+        assert got["allowed_origins"] == ["https://mcp.example.com:8443"]
+
+    def test_configured_lists_are_kept(self, monkeypatch):
+        import fastmcp
+
+        monkeypatch.setattr(fastmcp.settings, "http_allowed_hosts", ["other.example"])
+        monkeypatch.setattr(
+            fastmcp.settings, "http_allowed_origins", ["https://other.example"]
+        )
+        got = cli._base_url_guard_allowlists("127.0.0.1", "https://mcp.example.com")
+        assert got["allowed_hosts"] == ["other.example", "127.0.0.1", "mcp.example.com"]
+        assert got["allowed_origins"] == [
+            "https://other.example",
+            "https://mcp.example.com",
+        ]
+
+
+class TestBaseUrlGuardServed:
+    """The app cli.main() would serve, driven with raw ASGI requests (nothing listens)."""
+
+    @pytest.fixture(autouse=True)
+    def _no_configured_lists(self, monkeypatch):
+        import fastmcp
+
+        monkeypatch.setattr(fastmcp.settings, "http_allowed_hosts", None)
+        monkeypatch.setattr(fastmcp.settings, "http_allowed_origins", None)
+        monkeypatch.setattr(fastmcp.settings, "http_host_origin_protection", None)
+
+    @staticmethod
+    async def _call(app, bind, method, path, host, origin=None):
+        import asyncio
+        import json
+
+        headers = [(b"host", host.encode())]
+        body = b""
+        if method == "POST":
+            headers += [
+                (b"content-type", b"application/json"),
+                (b"accept", b"application/json, text/event-stream"),
+            ]
+            body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}).encode()
+        if origin:
+            headers.append((b"origin", origin.encode()))
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": method,
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": b"",
+            "headers": headers,
+            "server": (bind, 8765),
+            "client": ("127.0.0.1", 50000),
+            "root_path": "",
+        }
+        sent = False
+        status: dict = {}
+
+        async def receive():
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            await asyncio.sleep(3600)
+
+        async def send(message):
+            if message["type"] == "http.response.start":
+                status["code"] = message["status"]
+
+        try:
+            await asyncio.wait_for(app(scope, receive, send), 5)
+        except asyncio.TimeoutError:
+            pass
+        return status.get("code")
+
+    def _served_app(self, monkeypatch, bind):
+        import uvicorn
+
+        captured = {}
+
+        async def fake_serve(server, sockets=None):
+            captured["app"] = server.config.app
+
+        monkeypatch.setattr(uvicorn.Server, "serve", fake_serve)
+        monkeypatch.setattr(
+            "sys.argv",
+            [
+                *_BASIC_ARGV,
+                "--transport",
+                "streamable-http",
+                "--host",
+                bind,
+                "--port",
+                "8765",
+                "--mcp-oauth-client-id",
+                "cid",
+                "--mcp-oauth-client-secret",
+                "csecret",
+                "--mcp-base-url",
+                "https://mcp.example.com",
+            ],
+        )
+        cli.main()
+        return captured["app"]
+
+    async def _codes(self, app, bind):
+        wk = "/.well-known/oauth-protected-resource/mcp"
+        async with app.router.lifespan_context(app):
+            return {
+                "base host /mcp": await self._call(
+                    app, bind, "POST", "/mcp", "mcp.example.com"
+                ),
+                "base host + origin /mcp": await self._call(
+                    app,
+                    bind,
+                    "POST",
+                    "/mcp",
+                    "mcp.example.com",
+                    "https://mcp.example.com",
+                ),
+                "base host well-known": await self._call(
+                    app, bind, "GET", wk, "mcp.example.com"
+                ),
+                "bind host well-known": await self._call(
+                    app, bind, "GET", wk, f"{bind}:8765"
+                ),
+                "foreign host /mcp": await self._call(
+                    app, bind, "POST", "/mcp", "evil.example"
+                ),
+                "foreign origin /mcp": await self._call(
+                    app, bind, "POST", "/mcp", "mcp.example.com", "https://evil.example"
+                ),
+            }
+
+    def test_loopback_bind_accepts_the_base_url_and_still_refuses_others(
+        self, monkeypatch
+    ):
+        import asyncio
+
+        # cli.main() runs its own event loop, so the test itself is synchronous.
+        app = self._served_app(monkeypatch, "127.0.0.1")
+        codes = asyncio.run(self._codes(app, "127.0.0.1"))
+        assert codes["base host well-known"] == 200
+        assert codes["bind host well-known"] == 200
+        assert codes["base host /mcp"] not in (403, 421)
+        assert codes["base host + origin /mcp"] not in (403, 421)
+        # The guard is still on for everything else.
+        assert codes["foreign host /mcp"] == 421
+        assert codes["foreign origin /mcp"] == 403
+
+    def test_any_interface_bind_is_still_not_host_checked(self, monkeypatch):
+        import asyncio
+
+        app = self._served_app(monkeypatch, "0.0.0.0")
+        codes = asyncio.run(self._codes(app, "0.0.0.0"))
+        assert codes["foreign host /mcp"] != 421
+        assert codes["base host well-known"] == 200
