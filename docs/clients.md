@@ -186,7 +186,7 @@ pi mcp list   # connects and lists 13 tools, 19 resources
 - **opencode** gives the model `list_mcp_resources` / `read_mcp_resource`; it read the CMDB skill, a reference file and the query-syntax help unprompted before querying.
 - **VS Code (Copilot)** lists them under **Add Context › MCP Resources**; in our check Copilot called the tools without reading a skill first, so attach one yourself.
 - **Claude Desktop** lists them under the server's connector entry in the `+` menu; attaching one reads it over MCP (verified on Desktop 1.46388.4).
-- **Hosts implementing SEP-2640** list them next to local skills. The server will declare the extension (`skills/list`) once FastMCP ships it.
+- **Hosts implementing SEP-2640** list them next to local skills: on a 2026-07-28 connection the server declares `io.modelcontextprotocol/skills` and answers `skills/list` and `skills/get` (since 0.9.4).
 - **Any other client that surfaces MCP resources** — VS Code's *Add Context → MCP Resources*, for example — can attach them like any resource.
 
 ## Verified clients

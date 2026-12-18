@@ -7,6 +7,7 @@ realigns the URI shape fails loudly instead of silently changing the contract.
 """
 
 import hashlib
+from typing import Any
 import json
 from importlib.resources import files
 from pathlib import Path
@@ -14,6 +15,15 @@ from pathlib import Path
 import pytest
 import yaml
 from fastmcp import Client
+from fastmcp.skills import SkillsClientExtension
+from fastmcp.skills.models import (
+    GetSkillParams,
+    GetSkillRequest,
+    GetSkillResult,
+    ListSkillsParams,
+    ListSkillsRequest,
+    ListSkillsResult,
+)
 
 from servicenow_mcp.server import init_services, mcp
 from servicenow_mcp.utils.config import (
@@ -165,6 +175,84 @@ class TestSkillContent:
         async with Client(mcp) as client:
             with pytest.raises(Exception):
                 await client.read_resource("skill://no-such-skill/SKILL.md")
+
+
+class TestSkillsExtension:
+    """SEP-2640 discovery: skills/list and skills/get on a modern connection.
+
+    Requests go out raw (session.send_request) so the server answers them:
+    FastMCP's client helpers refuse some calls locally before sending.
+    """
+
+    @staticmethod
+    async def _raw(client: Client, request: Any, result: Any) -> Any:
+        return await client.session.send_request(request, result)
+
+    @staticmethod
+    def _code(exc: BaseException) -> Any:
+        return getattr(getattr(exc, "error", None), "code", None)
+
+    async def test_list_has_the_four_skills_with_frontmatter(self) -> None:
+        async with Client(mcp, extensions=[SkillsClientExtension()]) as client:
+            listing = await self._raw(
+                client, ListSkillsRequest(params=ListSkillsParams()), ListSkillsResult
+            )
+        by_uri = {s.uri: s for s in listing.skills}
+        assert set(by_uri) == {f"skill://{n}/SKILL.md" for n in SKILL_NAMES}
+        for name in SKILL_NAMES:
+            entry = by_uri[f"skill://{name}/SKILL.md"]
+            # The frontmatter travels verbatim, licence and author included.
+            assert entry.frontmatter.root == _frontmatter(
+                SKILLS_ROOT / name / "SKILL.md"
+            )
+            assert entry.frontmatter.root["license"] == "MIT"
+
+    @pytest.mark.parametrize("name", sorted(SKILL_NAMES))
+    async def test_listed_digests_and_sizes_match_package_files(
+        self, name: str
+    ) -> None:
+        async with Client(mcp, extensions=[SkillsClientExtension()]) as client:
+            got = await self._raw(
+                client,
+                GetSkillRequest(params=GetSkillParams(uri=f"skill://{name}/SKILL.md")),
+                GetSkillResult,
+            )
+        on_disk = {
+            f"skill://{name}/{p.relative_to(SKILLS_ROOT / name).as_posix()}": (
+                "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest(),
+                p.stat().st_size,
+            )
+            for p in (SKILLS_ROOT / name).rglob("*")
+            if p.is_file()
+        }
+        assert {r.uri: (r.digest, r.size) for r in got.skill.resources} == on_disk
+
+    async def test_unknown_uri_is_invalid_params(self) -> None:
+        async with Client(mcp, extensions=[SkillsClientExtension()]) as client:
+            with pytest.raises(Exception, match="Unknown skill URI") as err:
+                await self._raw(
+                    client,
+                    GetSkillRequest(
+                        params=GetSkillParams(uri="skill://no-such-skill/SKILL.md")
+                    ),
+                    GetSkillResult,
+                )
+        assert self._code(err.value) == -32602
+
+    async def test_legacy_connection_has_no_skills_methods(self) -> None:
+        """The extension binds to 2026-07-28 connections only; resources serve the rest."""
+        async with Client(
+            mcp, mode="legacy", extensions=[SkillsClientExtension()]
+        ) as client:
+            with pytest.raises(Exception) as err:
+                await self._raw(
+                    client,
+                    ListSkillsRequest(params=ListSkillsParams()),
+                    ListSkillsResult,
+                )
+            uris = {str(r.uri) for r in await client.list_resources()}
+        assert self._code(err.value) == -32601  # method not found
+        assert {f"skill://{n}/SKILL.md" for n in SKILL_NAMES} <= uris
 
 
 def test_skills_ship_as_package_data() -> None:

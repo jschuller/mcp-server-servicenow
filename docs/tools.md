@@ -152,7 +152,7 @@ Read from the server itself with the default settings (skills on, write tools se
 - **Resource templates:** `servicenow://schema/{table_name}`.
 - **Prompts:** none.
 - **Server instructions:** 1572 characters (the text is in contract.json).
-- **`server/discover`** (what a current client negotiates): `2026-07-28` (supported: `2026-07-28`), capabilities `logging`, `prompts`, `resources`, `tools`, extensions `io.modelcontextprotocol/ui`.
+- **`server/discover`** (what a current client negotiates): `2026-07-28` (supported: `2026-07-28`), capabilities `logging`, `prompts`, `resources`, `tools`, extensions `io.modelcontextprotocol/skills`, `io.modelcontextprotocol/ui`.
 - **`initialize`** (the handshake, offered the newest version it covers): `2025-11-25`, capabilities `logging`, `prompts`, `resources`, `tools`. The capability flags are in contract.json.
 
 <!-- END GENERATED -->

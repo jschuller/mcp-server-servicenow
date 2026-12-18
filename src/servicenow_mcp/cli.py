@@ -1,6 +1,7 @@
 """CLI entry point for the ServiceNow MCP server."""
 
 import argparse
+import ipaddress
 import json
 import logging
 import os
@@ -215,7 +216,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--mcp-base-url",
         default=_env_str("MCP_BASE_URL"),
-        help="Public URL of this MCP server (e.g. https://my-server.run.app)",
+        help="Public URL of this MCP server (e.g. https://my-server.run.app); "
+        "on a loopback bind its host also passes FastMCP's Host check",
     )
     parser.add_argument(
         "--mcp-static-tokens",
@@ -541,6 +543,60 @@ def _warn_writes_over_http(static_tokens: dict[str, dict[str, Any]] | None) -> N
     )
 
 
+def _is_loopback_bind(host: str) -> bool:
+    """True for a bind address that only this machine can reach."""
+    name = host.strip().strip("[]").lower()
+    if name == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
+def _base_url_guard_allowlists(host: str, base_url: Optional[str]) -> dict:
+    """Let the public URL named by --mcp-base-url through FastMCP's loopback guard.
+
+    FastMCP 4.2.9+ checks every HTTP request to a loopback bind: a Host other
+    than the bound address gets 421 and a browser Origin other than the
+    server's own gets 403 (DNS-rebinding protection). Behind a tunnel or a
+    reverse proxy the requests carry the public name that --mcp-base-url
+    already declares, so that host and its origin are added to FastMCP's lists.
+    An explicit list replaces FASTMCP_HTTP_ALLOWED_HOSTS / _ORIGINS instead of
+    adding to them, so those are merged in, with the bind address that FastMCP
+    itself adds. Nothing is passed for any other bind: FastMCP runs no Host or
+    Origin check there unless FASTMCP_HTTP_HOST_ORIGIN_PROTECTION turns it on,
+    and an operator who does that keeps their own lists.
+    """
+    if not base_url or not _is_loopback_bind(host):
+        return {}
+    import fastmcp
+
+    if fastmcp.settings.http_host_origin_protection is False:
+        return {}  # the operator turned the check off: nothing to add
+    parts = urlsplit(base_url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return {}
+    if "*" in parts.hostname:
+        return {}  # FastMCP matches the lists as patterns: never widen from a URL
+    try:
+        # Clients send an internationalised name in its ASCII (punycode) form.
+        public_host = parts.hostname.encode("idna").decode("ascii")
+    except UnicodeError:
+        return {}
+    try:
+        port = f":{parts.port}" if parts.port else ""
+    except ValueError:
+        return {}  # a malformed port: OAuth refuses it at startup; never fail here
+    hosts = [*(fastmcp.settings.http_allowed_hosts or []), host, public_host]
+    origin = f"{parts.scheme}://{public_host}{port}"
+    origins = [*(fastmcp.settings.http_allowed_origins or []), origin]
+    return {
+        "allowed_hosts": list(dict.fromkeys(hosts)),
+        "allowed_origins": list(dict.fromkeys(origins)),
+    }
+
+
 def _has_mcp_oauth(args: argparse.Namespace) -> bool:
     """Check if MCP endpoint OAuth is configured."""
     return bool(
@@ -784,7 +840,18 @@ def main() -> None:
                     file=sys.stderr,
                 )
                 sys.exit(1)
-            mcp.run(transport=args.transport, host=args.host, port=args.port)
+            guard_lists = _base_url_guard_allowlists(args.host, args.mcp_base_url)
+            if guard_lists:
+                logger.info(
+                    "HTTP Host check: also accepting %s (from --mcp-base-url)",
+                    urlsplit(guard_lists["allowed_origins"][-1]).hostname,
+                )
+            mcp.run(
+                transport=args.transport,
+                host=args.host,
+                port=args.port,
+                **guard_lists,
+            )
 
     except ValueError as e:
         logger.error(f"Configuration error: {e}")

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+import fastmcp
 from fastmcp import FastMCP
 
 from servicenow_mcp import __version__
@@ -96,7 +97,21 @@ def render_instructions(namespace: str | None = None, *, skills: bool = True) ->
 
 SERVER_INSTRUCTIONS = render_instructions()
 
-mcp = FastMCP("servicenow-mcp", version=__version__, instructions=SERVER_INSTRUCTIONS)
+# FastMCP 4.2.5+ serves subscriptions/listen by default and then advertises
+# listChanged and resources.subscribe on 2026-07-28 connections. This server
+# never sends a change notification (its tools, resources and skills are fixed
+# for the life of the process), so it advertises neither and keeps no listen
+# streams open. The setting is process-wide and read when a server is created,
+# so it is switched off for this server only and restored for any other server
+# the process builds (a host that mounts this one keeps its own default).
+_listen_default = fastmcp.settings.enable_subscriptions_listen
+fastmcp.settings.enable_subscriptions_listen = False
+try:
+    mcp = FastMCP(
+        "servicenow-mcp", version=__version__, instructions=SERVER_INSTRUCTIONS
+    )
+finally:
+    fastmcp.settings.enable_subscriptions_listen = _listen_default
 # The first middleware added is the outermost. Audit wraps everything so policy
 # denials and truncated responses are recorded; the API-error logger sits inside
 # it, so the audit line still sees the error; policy runs before the tool,

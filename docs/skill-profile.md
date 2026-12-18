@@ -180,7 +180,7 @@ The action needs a release of mcp-server-servicenow that has `--validate-skills`
   - the guide.
 - **This server's own skills are not converted.** Namespacing them would change `skill://<name>/…`, and they are versioned with the tools they teach. They are the reference implementation of the profile and pass the validator in CI.
 - **Deferred: loading skills through the server.** The design is `--skills-dir DIR` / `SERVICENOW_SKILLS_DIR` (`--skills` / `SERVICENOW_SKILLS` is the on/off switch for the packaged skills):
-  - each folder becomes `add_provider(SkillsDirectoryProvider(DIR, supporting_files="resources"), namespace=<folder name>)` on FastMCP 4.1, served as `skill://<folder>/<skill>/SKILL.md`;
+  - each folder is served by one `SkillsDirectoryProvider` (FastMCP 4.2's `fastmcp.skills.provider`) over a root that holds it as `<folder>/<skill>/`, so it appears as `skill://<folder>/<skill>/SKILL.md` and in `skills/list` (a provider namespace would hide it from `skills/list`: FastMCP's skills extension skips transformed providers);
   - it is off by default;
   - startup refuses a duplicate name, a name this server already uses, or a folder that fails validation, because FastMCP otherwise keeps the first duplicate silently;
   - it logs each folder's digest and adds one line to the server instructions;
@@ -213,7 +213,7 @@ The action needs a release of mcp-server-servicenow that has `--validate-skills`
 
 ## Open questions
 
-- **Prompts and the Skills extension.** Prompts move to 0.10. The server will declare `io.modelcontextprotocol/skills` once FastMCP implements `skills/list` (FastMCP issue #5016).
+- **Prompts.** Prompts move to 0.10. The Skills extension (`skills/list`, `skills/get`) is declared since 0.9.4.
 - **Behaviour evals in CI.** The template's `evals.yml` runs an author's suite with the author's own credential. Running this repository's suites in its CI would need a credential and a usage budget, which has not been decided.
 - **Δ against the bare tools** is measured by a second run against a tools-only copy (`--eval-baseline`). A built-in third arm in `claude plugin eval` would make it one command.
 - **Tables declared but used through dot-walks.** The validator only flags a declared table the skill never mentions. A finer rule would need to parse dot-walks.

@@ -3,6 +3,20 @@
 ## [Unreleased]
 
 ### Security
+- **DNS rebinding against an HTTP server on a loopback address is blocked (FastMCP 4.2.9+,
+  GHSA-8wrm-97hg-3347, rated high; fastmcp 4.0.0 to 4.2.8 were affected, 0.9.3 locked 4.1.3).**
+  On a `127.0.0.1` listener, a request whose `Host` is not the bound address is refused with 421,
+  and a browser-style `Origin` that is not the server's own with 403, OAuth metadata and
+  callback routes included. The host and origin of `--mcp-base-url` (`MCP_BASE_URL`) are
+  accepted automatically, so a deployment behind a tunnel or reverse proxy that sets it keeps
+  working for clients that send no `Origin` or that run on the base URL's origin.
+  **Breaking for a tunnel or reverse proxy in front of a `127.0.0.1` listener without
+  `--mcp-base-url`:** set `--mcp-base-url` to the public URL (static tokens too), or add the public
+  name to `FASTMCP_HTTP_ALLOWED_HOSTS` (a JSON list, for example `["mcp.example.com"]`); the
+  server logs the first refused host. **Breaking for a browser client served from another
+  origin** (an inspector page, a web app), base URL or not: add that page's origin to
+  `FASTMCP_HTTP_ALLOWED_ORIGINS`. A server bound to `0.0.0.0`, as in the Docker image, is not
+  checked.
 - **This server's error text, its log lines and its audit line quote no response body, on any
   transport.** An error used to carry up to 500 characters of a non-OK response body and the
   first 200 characters of a 200 response that was not valid JSON, in the tool result and in the
@@ -74,6 +88,13 @@
   query over 4,000 characters is logged as `<query of N characters, not logged>`.
 
 ### Added
+- **The skills are discoverable through the MCP skills extension (SEP-2640).** On a 2026-07-28
+  connection the server declares `io.modelcontextprotocol/skills` and answers `skills/list` and
+  `skills/get`: each of the four skills with its frontmatter as written (`name`, `description`,
+  `license`, `metadata`) and its files with their SHA-256 digests and sizes. The `skill://`
+  resources are still served, so a client that reads resources, and every 2025-11-25
+  connection, works as before. With `SERVICENOW_SKILLS=off` the extension is not declared;
+  read-only mode lists all four skills.
 - **`scripts/log_starshell_to_mlflow.py`** (maintainer tooling, not in the package): logs one arm of a
   StarShell benchmark run to MLflow next to the skill evals, with pass rates, tokens and cut results.
 - **`list_url` on `list_records` and `aggregate_records`**: with a query (or, on `list_records`, `order_by=`), the result
@@ -153,10 +174,22 @@
   2025-03-26, and that the tools, the resources and a tool call work on that session.
 
 ### Changed
-- **FastMCP is capped below 4.3** (`fastmcp>=4.1.3,<4.3`). The server loads its skills with a
-  FastMCP class that 4.2 deprecates and 4.3 removes, so the first 4.3 release would stop a fresh
-  install from starting. 4.1.3 (the lock) and 4.2 both work: the same tools, resources and
-  skills, checked on 4.2.10, which logs a deprecation warning at startup.
+- **FastMCP 4.2** (`fastmcp>=4.2.10,<4.3`, was `>=4.1.3,<5`). The skills are now read as package
+  data and served by FastMCP's `fastmcp.skills.provider.SkillCatalogProvider`; the provider used
+  before is deprecated in 4.2 and removed in 4.3. Each skill is checked against the Agent Skills
+  specification when the server starts, and a skill that fails, or an install with no packaged
+  skills, stops the server with a configuration error; the four packaged skills pass. Reading
+  them as package data also serves them from an install made with uv's `--link-mode=symlink` or
+  from a zipped package, where 0.9.3 started without its skills. A `skill://` read returns the
+  same bytes as with the previous provider. The listing changes in four ways: a skill's
+  reference files have no description (it was "File from <skill> skill"), `_manifest` is listed
+  after a skill's other files instead of after its `SKILL.md`, and the `_meta.fastmcp.skill`
+  entry is gone, all from FastMCP; and the skills are listed in name order instead of directory
+  order. FastMCP 4.2 turns on
+  `subscriptions/listen` by default and would then advertise `listChanged` and resource
+  `subscribe`; the server turns it off, because it never sends a change notification, so the
+  capabilities stay as in 0.9.3 and no listen streams are held open. The install no longer pulls
+  in `authlib`, `keyring` and their dependencies.
 - **Breaking: `get_table_schema` and `servicenow://schema/{table_name}` return compact fields.** Each field
   has `name`, `label` and `type`. `reference` appears only on reference fields, `mandatory: true`
   only on mandatory fields, and `defined_in` only on fields inherited from a parent table.
