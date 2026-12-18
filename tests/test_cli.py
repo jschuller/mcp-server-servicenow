@@ -842,7 +842,13 @@ class TestBaseUrlGuardAllowlists:
         assert got["allowed_origins"] == ["https://xn--bcher-kva.example"]
 
     @pytest.mark.parametrize(
-        "base", ["https://mcp.example.com:abc", "https://mcp.example.com:99999"]
+        "base",
+        [
+            "https://mcp.example.com:abc",
+            "https://mcp.example.com:99999",
+            "https://[::1",
+            "https://mcp.example.com]",
+        ],
     )
     def test_malformed_port_gets_nothing(self, base):
         assert cli._base_url_guard_allowlists("127.0.0.1", base) == {}
@@ -935,7 +941,7 @@ class TestBaseUrlGuardServed:
             pass
         return status.get("code")
 
-    def _served_app(self, monkeypatch, bind):
+    def _served_app(self, monkeypatch, bind, base="https://mcp.example.com"):
         import uvicorn
 
         captured = {}
@@ -959,7 +965,7 @@ class TestBaseUrlGuardServed:
                 "--mcp-oauth-client-secret",
                 "csecret",
                 "--mcp-base-url",
-                "https://mcp.example.com",
+                base,
             ],
         )
         cli.main()
@@ -1012,13 +1018,32 @@ class TestBaseUrlGuardServed:
         assert codes["foreign host /mcp"] == 421
         assert codes["foreign origin /mcp"] == 403
 
-    def test_log_names_the_base_host_when_already_configured(self, monkeypatch, caplog):
+    @pytest.mark.parametrize(
+        "setting, value",
+        [
+            ("http_allowed_hosts", ["mcp.example.com"]),
+            (
+                "http_allowed_origins",
+                ["https://mcp.example.com", "https://app.example.com"],
+            ),
+        ],
+    )
+    def test_log_names_the_base_host_when_already_configured(
+        self, monkeypatch, caplog, setting, value
+    ):
         import fastmcp
 
         caplog.set_level("INFO", logger="servicenow_mcp.cli")
-        monkeypatch.setattr(fastmcp.settings, "http_allowed_hosts", ["mcp.example.com"])
+        monkeypatch.setattr(fastmcp.settings, setting, value)
         self._served_app(monkeypatch, "127.0.0.1")
         assert "also accepting mcp.example.com (from --mcp-base-url)" in caplog.text
+
+    def test_log_names_an_idn_host_in_punycode(self, monkeypatch, caplog):
+        caplog.set_level("INFO", logger="servicenow_mcp.cli")
+        self._served_app(monkeypatch, "127.0.0.1", base="https://bücher.example")
+        assert (
+            "also accepting xn--bcher-kva.example (from --mcp-base-url)" in caplog.text
+        )
 
     def test_any_interface_bind_is_still_not_host_checked(self, monkeypatch):
         import asyncio
