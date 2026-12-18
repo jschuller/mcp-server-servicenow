@@ -136,9 +136,11 @@ browser-style `Origin` that is not the server's own with 403, which protects a
 local server from DNS rebinding. A tunnel or reverse proxy in front of a
 `127.0.0.1` listener usually forwards its public host name. The server accepts
 the host and origin of `--mcp-base-url` (`MCP_BASE_URL`) on its own, and logs
-that it does. Without a base URL (static tokens only), or for further names, set
-`FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'` (a JSON list; `*` patterns
-work) and, for browser clients, `FASTMCP_HTTP_ALLOWED_ORIGINS='["https://mcp.example.com"]'`.
+that it does, so set the base URL to the public address (with static tokens
+too). For further names set `FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`
+(a JSON list; `*` patterns work). A browser client served from another origin
+(an inspector page, a web app) needs that page's origin in
+`FASTMCP_HTTP_ALLOWED_ORIGINS='["https://app.example.com"]'`, base URL or not.
 The server logs the first refused host. A `0.0.0.0` bind, as in the Docker image,
 is not checked.
 

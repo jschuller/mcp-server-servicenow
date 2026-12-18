@@ -216,7 +216,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--mcp-base-url",
         default=_env_str("MCP_BASE_URL"),
-        help="Public URL of this MCP server (e.g. https://my-server.run.app)",
+        help="Public URL of this MCP server (e.g. https://my-server.run.app); "
+        "on a loopback bind its host also passes FastMCP's Host check",
     )
     parser.add_argument(
         "--mcp-static-tokens",
@@ -569,13 +570,23 @@ def _base_url_guard_allowlists(host: str, base_url: Optional[str]) -> dict:
     """
     if not base_url or not _is_loopback_bind(host):
         return {}
+    import fastmcp
+
+    if fastmcp.settings.http_host_origin_protection is False:
+        return {}  # the operator turned the check off: nothing to add
     parts = urlsplit(base_url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return {}
-    import fastmcp
-
-    hosts = [*(fastmcp.settings.http_allowed_hosts or []), host, parts.hostname]
-    origin = f"{parts.scheme}://{parts.netloc.rsplit('@', 1)[-1]}"
+    if "*" in parts.hostname:
+        return {}  # FastMCP matches the lists as patterns: never widen from a URL
+    try:
+        # Clients send an internationalised name in its ASCII (punycode) form.
+        public_host = parts.hostname.encode("idna").decode("ascii")
+    except UnicodeError:
+        return {}
+    port = f":{parts.port}" if parts.port else ""
+    hosts = [*(fastmcp.settings.http_allowed_hosts or []), host, public_host]
+    origin = f"{parts.scheme}://{public_host}{port}"
     origins = [*(fastmcp.settings.http_allowed_origins or []), origin]
     return {
         "allowed_hosts": list(dict.fromkeys(hosts)),
@@ -830,7 +841,7 @@ def main() -> None:
             if guard_lists:
                 logger.info(
                     "HTTP Host check: also accepting %s (from --mcp-base-url)",
-                    urlsplit(args.mcp_base_url).hostname,
+                    guard_lists["allowed_hosts"][-1],
                 )
             mcp.run(
                 transport=args.transport,

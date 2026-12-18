@@ -38,6 +38,14 @@ _CLI_ENV_VARS = [
 
 
 @pytest.fixture(autouse=True)
+def _fastmcp_home(monkeypatch, tmp_path):
+    # The OAuth provider stores client state under FastMCP's home folder.
+    import fastmcp
+
+    monkeypatch.setattr(fastmcp.settings, "home", tmp_path / "fastmcp-home")
+
+
+@pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
     for var in _CLI_ENV_VARS:
         monkeypatch.delenv(var, raising=False)
@@ -795,6 +803,7 @@ class TestBaseUrlGuardAllowlists:
 
         monkeypatch.setattr(fastmcp.settings, "http_allowed_hosts", None)
         monkeypatch.setattr(fastmcp.settings, "http_allowed_origins", None)
+        monkeypatch.setattr(fastmcp.settings, "http_host_origin_protection", None)
 
     def test_loopback_bind_allows_the_base_url_host_and_origin(self):
         got = cli._base_url_guard_allowlists("127.0.0.1", "https://mcp.example.com")
@@ -814,7 +823,9 @@ class TestBaseUrlGuardAllowlists:
     def test_no_usable_base_url_gets_nothing(self, base):
         assert cli._base_url_guard_allowlists("127.0.0.1", base) == {}
 
-    @pytest.mark.parametrize("host", ["localhost", "::1", "[::1]", "127.0.0.2"])
+    @pytest.mark.parametrize(
+        "host", ["localhost", "LOCALHOST", "::1", "[::1]", "127.0.0.2"]
+    )
     def test_every_loopback_spelling_counts(self, host):
         assert cli._base_url_guard_allowlists(host, "https://mcp.example.com")
 
@@ -824,6 +835,24 @@ class TestBaseUrlGuardAllowlists:
         )
         assert got["allowed_hosts"][-1] == "mcp.example.com"
         assert got["allowed_origins"] == ["https://mcp.example.com:8443"]
+
+    def test_idn_host_is_sent_as_punycode(self):
+        got = cli._base_url_guard_allowlists("127.0.0.1", "https://bücher.example")
+        assert got["allowed_hosts"][-1] == "xn--bcher-kva.example"
+        assert got["allowed_origins"] == ["https://xn--bcher-kva.example"]
+
+    def test_wildcard_host_is_not_widened(self):
+        assert (
+            cli._base_url_guard_allowlists("127.0.0.1", "https://*.example.com") == {}
+        )
+
+    def test_guard_turned_off_gets_nothing(self, monkeypatch):
+        import fastmcp
+
+        monkeypatch.setattr(fastmcp.settings, "http_host_origin_protection", False)
+        assert (
+            cli._base_url_guard_allowlists("127.0.0.1", "https://mcp.example.com") == {}
+        )
 
     def test_configured_lists_are_kept(self, monkeypatch):
         import fastmcp
@@ -960,13 +989,15 @@ class TestBaseUrlGuardServed:
             }
 
     def test_loopback_bind_accepts_the_base_url_and_still_refuses_others(
-        self, monkeypatch
+        self, monkeypatch, caplog
     ):
+        caplog.set_level("INFO", logger="servicenow_mcp.cli")
         import asyncio
 
         # cli.main() runs its own event loop, so the test itself is synchronous.
         app = self._served_app(monkeypatch, "127.0.0.1")
         codes = asyncio.run(self._codes(app, "127.0.0.1"))
+        assert "also accepting mcp.example.com (from --mcp-base-url)" in caplog.text
         assert codes["base host well-known"] == 200
         assert codes["bind host well-known"] == 200
         assert codes["base host /mcp"] not in (403, 421)
