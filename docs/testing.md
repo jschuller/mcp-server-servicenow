@@ -6,7 +6,7 @@ them as part of [RELEASING](../RELEASING.md) step 2.
 
 Nothing is installed on the instance. Each identity is an integration user with roles and an API key or OAuth client,
 and credentials come only from the environment, started under a secret-store launcher (never from a file or the
-command line). The examples use `with-secrets`; any launcher that puts the value in the environment works.
+command line). In the examples, `<secret-launcher>` stands for any launcher that reads an item from your secret store and puts its value in the environment.
 
 ## Identity tiers
 
@@ -29,12 +29,12 @@ tier.
 
 ```sh
 # API key tier
-with-secrets SERVICENOW_API_KEY=svc/<scope>/servicenow-<pdi>-apikey -- env \
+<secret-launcher> SERVICENOW_API_KEY=<store item> -- env \
   SERVICENOW_INSTANCE_URL=https://<pdi>.service-now.com SERVICENOW_AUTH_TYPE=api_key \
   uv run python scripts/stdio_smoke.py --profile readonly --expect-tools 13
 
 # A client-credentials tier: blank username and password, so a local .env can't turn it into the password grant
-with-secrets SERVICENOW_CLIENT_SECRET=svc/<scope>/servicenow-<pdi>-<tier>-client-secret -- env \
+<secret-launcher> SERVICENOW_CLIENT_SECRET=<store item> -- env \
   SERVICENOW_INSTANCE_URL=https://<pdi>.service-now.com SERVICENOW_AUTH_TYPE=oauth \
   SERVICENOW_CLIENT_ID=<client id> SERVICENOW_USERNAME= SERVICENOW_PASSWORD= \
   uv run python scripts/stdio_smoke.py --profile readonly --expect-tools 20

@@ -19,6 +19,8 @@
   query any table, read schema and CMDB, review update sets. Free, MIT, works on a free developer instance.
 </p>
 
+<p align="center"><sub>An independent project, not affiliated with or endorsed by ServiceNow, Inc. ServiceNow is a trademark of ServiceNow, Inc.</sub></p>
+
 ---
 
 `uvx mcp-server-servicenow` gives an AI assistant the ServiceNow developer data plane: the Table API, the data dictionary, Stats API aggregates, the CMDB and update sets, on any release from Tokyo up. It runs alongside ServiceNow's own MCP servers ([how they differ](https://github.com/jschuller/mcp-server-servicenow/blob/main/docs/native-mcp.md)).
