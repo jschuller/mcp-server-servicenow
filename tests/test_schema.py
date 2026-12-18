@@ -192,7 +192,9 @@ def test_dictionary_refusal_names_the_role(monkeypatch) -> None:
     from servicenow_mcp import server
 
     def fake(method, url, timeout, params=None, json_data=None):
-        raise ServiceNowAPIError("Access denied (403). The user may lack permissions")
+        raise ServiceNowAPIError(
+            "Access denied (403). The user may lack permissions", status=403
+        )
 
     monkeypatch.setattr(server, "make_sn_request", fake)
     with pytest.raises(ServiceNowAPIError, match="personalize_dictionary"):
@@ -1349,3 +1351,43 @@ def test_long_choice_lists_get_a_note_ahead_of_the_fields(monkeypatch) -> None:
 
     assert "Narrow search=" in result["note"]
     assert list(result).index("note") < list(result).index("fields")
+
+
+@pytest.mark.asyncio
+async def test_the_fallback_follows_the_status_not_the_wording(monkeypatch) -> None:
+    """A 403 is told by the status api_request records: over HTTP its text is
+    reworded, and an instance's own message can say "(403)" on a 500."""
+
+    def refused_reworded(url: str, params: Dict[str, Any]) -> Any:
+        raise ServiceNowAPIError("<instance> said no", status=403)
+
+    mock = _fixture_sn(
+        "alm_hardware",
+        choice=STATE_CHOICES,
+        sys_choice=refused_reworded,
+        ui_meta=_ui_meta_answer,
+    )
+    data = json.loads(
+        await _call_schema(monkeypatch, "alm_hardware", mock, search="state")
+    )
+    assert data["choices_source"] == "ui_meta"
+
+    def not_a_refusal(url: str, params: Dict[str, Any]) -> Any:
+        raise ServiceNowAPIError("Access denied (403). (quoted)", status=500)
+
+    calls: List[str] = []
+
+    def ui_meta(url: str, params: Dict[str, Any]) -> Any:
+        calls.append(url)
+        return _ui_meta_answer(url, params)
+
+    mock = _fixture_sn(
+        "alm_hardware",
+        choice=STATE_CHOICES,
+        sys_choice=not_a_refusal,
+        ui_meta=ui_meta,
+    )
+    data = json.loads(
+        await _call_schema(monkeypatch, "alm_hardware", mock, search="state")
+    )
+    assert calls == [] and "choices_source" not in data

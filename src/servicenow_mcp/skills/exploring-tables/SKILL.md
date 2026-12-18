@@ -20,7 +20,7 @@ General-purpose table exploration — schema discovery, data profiling, choice l
 |---------------|---------------|---------------|
 | `get_table_schema`, `sys_dictionary` | Field names, types, references, mandatory flags | `personalize_dictionary` (or `admin`). A least-privilege identity usually gets 403. |
 | `sys_db_object` | Table names, labels and parents | Usually readable |
-| `sys_choice`, `get_table_schema` with `search=` | Choice values and labels | `personalize_choices` (or `admin`), granted on its own: `itil`, `snc_read_only` and `personalize_dictionary` get 403 on `sys_choice` |
+| `sys_choice`, `get_table_schema` with `search=` | Choice values and labels | `personalize_choices` (or `admin`), granted on its own: `itil`, `snc_read_only` and `personalize_dictionary` get 403 on `sys_choice`. Without it, `get_table_schema` takes the values from the form's UI metadata (`choices_source: "ui_meta"`) |
 | The table itself | Sample rows | Whatever role reads that table |
 | `sys_journal_field` | Work notes, comments and other journal entries, one row per entry | `audit_viewer` (or `admin`). Without it, rows are hidden: 0 rows, not a 403 |
 | `sys_audit` | Field changes: old and new value, who, when | `audit_viewer` (or `admin`) |

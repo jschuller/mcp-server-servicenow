@@ -1,4 +1,4 @@
-<!-- mcp-server: servicenow | tools: 20 | resources: 5 | skills: 4 | transport: stdio,streamable-http | auth: basic,oauth,api_key | framework: fastmcp-4.1 -->
+<!-- mcp-server: servicenow | tools: 20 | resources: 5 | skills: 4 | transport: stdio,streamable-http | auth: basic,oauth,api_key | framework: fastmcp-4.2 -->
 <!-- mcp-name: io.github.jschuller/mcp-server-servicenow -->
 
 <p align="center">
@@ -195,6 +195,7 @@ ServiceNow's ACLs decide what the user can do; the server adds nothing on top.
 | …and create or update incidents and CIs | `itil` (no `snc_read_only`) | no flag; the client asks before writes (`--read-only` on clients that don't ask) |
 | …and delete incidents, problems, changes | add `itil_admin` | |
 | Table schemas | add `personalize_dictionary` | |
+| Choice values from `sys_choice` | add `personalize_choices` | without it, `get_table_schema` reads them from the form's UI metadata |
 | Update sets, system properties | `admin` — on a PDI only | |
 
 Per-tool detail: [roles per tool](https://github.com/jschuller/mcp-server-servicenow/blob/main/docs/tools.md#roles). Setting up a company instance: [recommended integration identity](https://github.com/jschuller/mcp-server-servicenow/blob/main/docs/configuration.md#recommended-integration-identity).

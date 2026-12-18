@@ -20,6 +20,7 @@ from servicenow_mcp.utils.http import (
     parse_json_response,
     result_rows,
 )
+from servicenow_mcp.utils.records import record_result, stats_result
 from servicenow_mcp.utils.user import has_role
 
 logger = logging.getLogger(__name__)
@@ -545,8 +546,15 @@ def list_records(
     try:
         response = make_sn_request("GET", url, config.timeout, params=query_params)
     except ServiceNowAPIError as exc:
-        if table_name == "sys_choice" and "(403)" in str(exc):
-            raise ServiceNowAPIError(f"{exc} | Hint: {SYS_CHOICE_HINT}") from exc
+        if table_name == "sys_choice" and exc.status == 403:
+            # The same facts as the refusal, so its WARNING line keeps the
+            # status, path and X-Transaction-ID.
+            raise ServiceNowAPIError(
+                f"{exc} | Hint: {SYS_CHOICE_HINT}",
+                status=exc.status,
+                details={**exc.details, "hint": SYS_CHOICE_HINT},
+                diagnostics=exc.diagnostics,
+            ) from exc
         raise
     data = parse_json_response(response, url)
     result = result_rows(data)
@@ -595,8 +603,7 @@ def get_record(
     query_params.update(display_value_params(display_value))
 
     response = make_sn_request("GET", url, config.timeout, params=query_params)
-    data = parse_json_response(response, url)
-    return data.get("result", {})
+    return record_result(parse_json_response(response, url))
 
 
 @mcp.tool(tags={"write", "table"}, annotations=annotations.CREATE)
@@ -611,8 +618,7 @@ def create_record(
 
     url = build_url(config.api_url, "table", table_name)
     response = make_sn_request("POST", url, config.timeout, json_data=data)
-    resp_data = parse_json_response(response, url)
-    result = resp_data.get("result", {})
+    result = record_result(parse_json_response(response, url))
     return {"sys_id": result.get("sys_id"), "record": result}
 
 
@@ -629,8 +635,7 @@ def update_record(
 
     url = build_url(config.api_url, "table", table_name, sys_id)
     response = make_sn_request("PATCH", url, config.timeout, json_data=data)
-    resp_data = parse_json_response(response, url)
-    result = resp_data.get("result", {})
+    result = record_result(parse_json_response(response, url))
     return {"sys_id": result.get("sys_id"), "record": result}
 
 
@@ -725,8 +730,7 @@ def aggregate_records(
     query_params.update(display_value_params(display_value))
 
     response = make_sn_request("GET", url, config.timeout, params=query_params)
-    data = parse_json_response(response, url)
-    result = data.get("result", {})
+    result = stats_result(parse_json_response(response, url))
     # Stats API returns a list when group_by is used, but a dict otherwise.
     # FastMCP requires tool return values to be dicts.
     payload = (

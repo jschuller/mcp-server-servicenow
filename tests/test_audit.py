@@ -2,7 +2,6 @@
 
 import json
 import logging
-import re
 from typing import Any, List
 from unittest.mock import Mock
 
@@ -90,8 +89,9 @@ async def test_error_denied_and_unknown_outcomes(
             await client.call_tool("no_such_tool", {})
     outcomes = [line["outcome"] for line in captured.lines]
     assert outcomes == ["error", "denied", "unknown_tool"]
-    # The class FastMCP raised, then the underlying message: both must survive.
-    assert re.fullmatch(r"ToolError: .*\bboom", captured.lines[0]["error"])
+    # An exception this server did not raise is named by its classes, never by
+    # its text, which can quote arguments or data.
+    assert captured.lines[0]["error"] == "ToolError <- RuntimeError"
     assert "Invalid table name" in captured.lines[1]["error"]
 
 
@@ -164,6 +164,25 @@ async def test_file_target_writes_json_lines(tmp_path, sn_mock: Mock) -> None:
     assert len(lines) == 1 and lines[0]["name"] == "list_records"
 
 
+def test_redact_query_logs_a_huge_query_by_its_length_only() -> None:
+    limit = audit.QUERY_MAX_INPUT
+    assert audit.redact_query("a" * (limit + 1)) == (
+        f"<query of {limit + 1} characters, not logged>"
+    )
+    kept = audit.redact_query("password=x^" + "a" * (limit - 11))
+    assert kept.startswith("password=[REDACTED]^") and kept.endswith("…")
+
+
+def test_redact_query_masking_is_linear_in_a_run_of_keywords() -> None:
+    """Unbounded, the field-name part made a 64 KB run of keywords take ~11 s."""
+    import time
+
+    run = "password" * 8000  # 64,000 characters, no operator
+    start = time.perf_counter()
+    audit._REDACT_RE.sub(r"\1[REDACTED]", run)
+    assert time.perf_counter() - start < 1.0
+
+
 def test_redact_query_masks_sensitive_values() -> None:
     q = "active=true^user_password=abc^api_keyLIKEsecret^nameSTARTSWITHbob"
     assert audit.redact_query(q) == (
@@ -207,3 +226,120 @@ def test_identity_for_static_and_oauth_tokens(monkeypatch) -> None:
     )
     monkeypatch.setattr("fastmcp.server.dependencies.get_access_token", lambda: user)
     assert audit._identity() == ("oauth", "jane")
+
+
+@pytest.mark.parametrize(
+    ("tool", "args", "expected"),
+    [
+        (
+            "list_records",
+            {"query": "password=hunter2abc", "limit": 1},
+            "ValidationError: table_name: missing_argument",
+        ),
+        (
+            "list_records",
+            {"table_name": "incident", "query": ["u_password=hunter2abc"]},
+            "ValidationError: query: string_type",
+        ),
+        (
+            "create_record",
+            {"data": {"u_note": "hunter2abc"}},
+            "ValidationError: table_name: missing_argument",
+        ),
+        (
+            "list_records",
+            {
+                "table_name": "incident",
+                "query": "javascript:x()^u_passwordLIKEhunter2abc",
+            },
+            None,
+        ),
+        (
+            "get_record",
+            {"table_name": "incident", "sys_id": "u_pw=hunter2abc"},
+            "PolicyError: Invalid sys_id (15 characters): only letters, digits and "
+            "underscores are allowed",
+        ),
+        (
+            "list_records",
+            {"table_name": "incident", "limit": "u_pw=hunter2abc"},
+            "ValidationError: limit: int_parsing",
+        ),
+        (
+            "list_records",
+            {"table_name": "incident", "password=hunter2abc": 1},
+            "ValidationError: <unexpected argument>: unexpected_keyword_argument",
+        ),
+        (
+            "list_records",
+            {"table_name": "incident", "fields": "number,u_pw=hunter2abc"},
+            "PolicyError: Invalid fields (22 characters): expected a "
+            "comma-separated list of field names",
+        ),
+        (
+            "list_records",
+            {"table_name": "incident", "order_by": "number^u_pw=hunter2abc"},
+            "PolicyError: Invalid order_by (22 characters): expected a field name, "
+            "optionally prefixed with '-'",
+        ),
+        (
+            "get_record",
+            {"table_name": "inc/hunter2abc", "sys_id": "a" * 32},
+            "PolicyError: Invalid table name (14 characters): only letters, digits "
+            "and underscores are allowed",
+        ),
+    ],
+)
+async def test_the_audit_error_never_repeats_an_argument_value(
+    captured: Any, tool: str, args: dict, expected: Any
+) -> None:
+    init_test_services(write_enabled=True)
+    async with Client(mcp) as client:
+        await client.call_tool(tool, args, raise_on_error=False)
+    line = captured.lines[-1]
+    assert "hunter2abc" not in json.dumps(line)
+    if expected is not None:
+        assert line["error"] == expected
+    else:
+        assert line["error"].startswith(
+            "PolicyError: Query rejected: unsafe javascript:"
+        )
+        assert "(at character 1)" in line["error"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("sent", "logged"), [(5, 5), ("20", 20), (" 20", 20), (20.0, 20), (True, 1)]
+)
+async def test_a_limit_validation_accepts_is_logged_as_its_number(
+    captured: _Capture, sn_mock: Mock, sent: Any, logged: int
+) -> None:
+    """The middleware sees arguments before validation coerces them."""
+    init_test_services()
+    async with Client(mcp) as client:
+        await client.call_tool(
+            "list_records", {"table_name": "incident", "limit": sent}
+        )
+    (line,) = captured.lines
+    assert line["outcome"] == "ok" and line["limit"] == logged
+
+
+@pytest.mark.asyncio
+async def test_a_refused_schema_uri_is_logged_as_its_template(
+    captured: _Capture,
+) -> None:
+    init_test_services()
+    async with Client(mcp) as client:
+        with pytest.raises(Exception):
+            await client.read_resource("servicenow://schema/u_pw=hunter2abc")
+    (line,) = captured.lines
+    assert "hunter2abc" not in json.dumps(line)
+    assert line["name"] == "servicenow://schema/{table_name}"
+    assert "table" not in line and line["outcome"] == "denied"
+
+
+@pytest.mark.parametrize("huge", [10**30, -(10**30), 1e300])
+def test_a_huge_limit_is_not_logged(huge: Any) -> None:
+    from servicenow_mcp.middleware.audit import _logged_limit
+
+    assert _logged_limit(huge) is None

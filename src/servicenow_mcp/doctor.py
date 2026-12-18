@@ -12,7 +12,12 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
 
 from servicenow_mcp.utils.config import AuthType, ServerConfig
-from servicenow_mcp.utils.http import build_url, parse_json_response
+from servicenow_mcp.utils.http import (
+    build_url,
+    error_text,
+    local_error_detail,
+    parse_json_response,
+)
 from servicenow_mcp.utils.user import fetch_current_user, fetch_direct_roles, has_role
 
 OK, WARN, FAIL, INFO = "ok", "warn", "FAIL", "info"
@@ -46,8 +51,15 @@ class Check:
 
 
 def _first_line(exc: BaseException) -> str:
-    text = str(exc).strip().splitlines()
-    return (text[0] if text else type(exc).__name__)[:300]
+    # error_text(): a library's own text can quote a response or a header.
+    text = error_text(exc).strip().splitlines()
+    line = text[0] if text else type(exc).__name__
+    if len(line) <= 300:
+        return line
+    # At a word boundary when there is one near the end, and say that it was cut.
+    cut = line[:300]
+    head = cut.rsplit(" ", 1)[0]
+    return (head if len(head) >= 200 else cut) + " …"
 
 
 def _is_unreachable(exc: BaseException) -> bool:
@@ -270,7 +282,9 @@ def run_doctor(config: ServerConfig) -> int:
     """Print every check and return the exit code."""
     _header()
     doctor = Doctor(config)
-    code = doctor.run()
+    # The reader ran --check here, with this instance URL: full error detail.
+    with local_error_detail():
+        code = doctor.run()
     for check in doctor.checks:
         print(check)
     print("result: " + ("OK (auth and a read work)" if code == 0 else "FAILED"))

@@ -2,10 +2,102 @@
 
 ## [Unreleased]
 
+### Security
+- **DNS rebinding against an HTTP server on a loopback address is blocked (FastMCP 4.2.9+,
+  GHSA-8wrm-97hg-3347, rated high; fastmcp 4.0.0 to 4.2.8 were affected, 0.9.3 locked 4.1.3).**
+  On a `127.0.0.1` listener, a request whose `Host` is not the bound address is refused with 421,
+  and a browser-style `Origin` that is not the server's own with 403, OAuth metadata and
+  callback routes included. The host and origin of `--mcp-base-url` (`MCP_BASE_URL`) are
+  accepted automatically, so a deployment behind a tunnel or reverse proxy that sets it keeps
+  working for clients that send no `Origin` or that run on the base URL's origin.
+  **Breaking for a tunnel or reverse proxy in front of a `127.0.0.1` listener without
+  `--mcp-base-url`:** set `--mcp-base-url` to the public URL (static tokens too), or add the public
+  name to `FASTMCP_HTTP_ALLOWED_HOSTS` (a JSON list, for example `["mcp.example.com"]`); the
+  server logs the first refused host. **Breaking for a browser client served from another
+  origin** (an inspector page, a web app), base URL or not: add that page's origin to
+  `FASTMCP_HTTP_ALLOWED_ORIGINS`. A server bound to `0.0.0.0`, as in the Docker image, is not
+  checked.
+- **This server's error text, its log lines and its audit line quote no response body, on any
+  transport.** An error used to carry up to 500 characters of a non-OK response body and the
+  first 200 characters of a 200 response that was not valid JSON, in the tool result and in the
+  audit line's `error`. A cut-off or unexpected body from a read of `sys_properties` (or any
+  table) could put a field's value there. Now only the `message` and `detail` of ServiceNow's
+  JSON error (`{"error": {…}}`) are shown, as `ServiceNow error: <message>: <detail>`; any
+  other body is described by its content type, its length and whether it parsed, for example
+  `Response: text/html, 5321 characters, not JSON, not shown`. The same holds for a refused
+  OAuth token request: its error shows the token endpoint's `error` and `error_description`,
+  not its whole answer. The OAuth proxy's token check no longer writes
+  the first 200 characters of a refused `sys_user` lookup to the debug log either.
+- **A low-level failure is named by its exception classes, never by what a library said.** The
+  text of a requests, urllib3 or http.client exception can quote the answer itself (a
+  `Transfer-Encoding: chunked` answer whose body is not chunked, an answer with no status
+  line), a header value the server sent, or the request's query string. It used to follow
+  `Detail:` in the stdio error text, and it was in the log line's `cause` and the audit line's
+  `error` on every transport. Now these carry the classes and an errno only, for example
+  `Detail: ConnectionError <- ProtocolError <- BadStatusLine`, and so do the OAuth refresh
+  warning, the OAuth proxy's token-check debug lines and `--check`.
+- **An API key that cannot be an HTTP header is refused at startup.** A `--api-key` with a
+  control character, or white space at its start or end (a pasted line ending), stops the
+  server and `--check` with a configuration error that names the setting, not the value; the
+  same check runs before every request for the token or key about to be sent. Before, requests
+  refused the header with an error that repeated the key, which reached the tool error, the log
+  and the audit line.
+- **The request's query string is in none of this server's error text, log lines at the default
+  level, or the audit line's `error`.** It can hold filter values. Before, a connection, DNS or
+  TLS failure quoted it in `Detail:`, on every transport. The HTTP libraries log on their own,
+  so the server now holds `urllib3` at ERROR and `httpx2` at WARNING unless `--debug` is on:
+  urllib3 warned `Failed to parse headers (url=…?sysparm_query=…)` with the unparsed bytes of a
+  malformed answer, and in OAuth-proxy mode httpx2 logged the URL of every token check.
+  **Debug logging is outside this guarantee:** with `--debug` (`SERVICENOW_DEBUG`) urllib3 logs
+  every request line with its full query string, and with `FASTMCP_LOG_LEVEL=DEBUG` FastMCP
+  logs each tool call's arguments, `query` and written `data` included. Use neither with data
+  you would not put in a log. A successful `list_records` or `aggregate_records` result is not
+  error text: its `list_url` carries the instance host and the query on purpose, on every
+  transport, as the link to the same rows in the instance's list view.
+- Over HTTP the configured instance host is removed from ServiceNow's own error text and from
+  a described body's content type: in any case, with a trailing dot or an explicit port, inside
+  a URL (percent-encoded slashes included), and before that text is cut to length. Another
+  name for the same instance (the bare instance name, or its `service-now.com` name behind a
+  custom domain) and an encoded host (`%2E` for its dots) are not recognised.
+- **The audit line's `error` keeps only text this server wrote.** It used to be the first 200
+  characters of any exception: a call that failed validation quoted its arguments (a value
+  written, a filter beside the masked `query` field), and a refused `javascript:` query quoted
+  the query. Now this server's own errors keep their text; a validation error names the
+  argument and the reason (`ValidationError: table_name: missing_argument`), and an argument
+  the tool does not take as `<unexpected argument>`, since its name is the client's text;
+  anything else is named by its classes (`ToolError <- RuntimeError`). The `javascript:`
+  refusal gives the expression's position instead of quoting it, and a refused table name,
+  `sys_id`, field name, field list, `order_by`, `state` or other identifier argument gives its
+  length (`Invalid fields (22 characters): …`) instead of the value. The tool error the client
+  gets says the same.
+- **The audit line's other fields hold no refused value either.** A table name, `sys_id` or
+  `update_set_sys_id` the server refuses as malformed is left out of the line instead of logged
+  as sent, and a refused `servicenow://schema/…` read is logged as
+  `servicenow://schema/{table_name}`. So a denied call's line no longer says which table or
+  record was attempted. `limit` is logged as the number the tool uses (`"20"` and `20.0` as `20`),
+  or left out; it used to be logged as sent, at any length.
+- **An answer of the wrong shape is named by its type, not shown.** A Table API answer whose
+  `result` was not the object or list a tool expects (a string, a number, a list for one
+  record) failed inside FastMCP with an error that quoted it. Now the tool says, for example,
+  `Unexpected answer from ServiceNow: a string as the result, where one record was expected.
+  Its content is not shown.`, and JSON nested
+  too deeply to parse is an API error, not a traceback.
+- **The audit line's query masking takes linear time.** The pattern that masks password-,
+  secret- and token-like values needed quadratic time on a long run of such words (11 seconds
+  for 64 KB), on the event loop, where it held up every other request. It is bounded now, and a
+  query over 4,000 characters is logged as `<query of N characters, not logged>`.
+
 ### Added
+- **The skills are discoverable through the MCP skills extension (SEP-2640).** On a 2026-07-28
+  connection the server declares `io.modelcontextprotocol/skills` and answers `skills/list` and
+  `skills/get`: each of the four skills with its frontmatter as written (`name`, `description`,
+  `license`, `metadata`) and its files with their SHA-256 digests and sizes. The `skill://`
+  resources are still served, so a client that reads resources, and every 2025-11-25
+  connection, works as before. With `SERVICENOW_SKILLS=off` the extension is not declared;
+  read-only mode lists all four skills.
 - **`scripts/log_starshell_to_mlflow.py`** (maintainer tooling, not in the package): logs one arm of a
   StarShell benchmark run to MLflow next to the skill evals, with pass rates, tokens and cut results.
-- **`list_url` on `list_records` and `aggregate_records`**: with a query (or `order_by=`), the result
+- **`list_url` on `list_records` and `aggregate_records`**: with a query (or, on `list_records`, `order_by=`), the result
   carries the instance's list view with that filter, percent-encoded whole, so the model can give a
   link without encoding one by hand. In a WorkArena L1 filter-and-sort run (120 tasks), 3 of the 9
   misses were hand-written links that broke the filter: unencoded spaces cut an OR filter short, and
@@ -20,24 +112,26 @@
   `alm_hardware`) the model could not read `sys_choice` and guessed `install_status=10`, which is
   Consumed; Build is 11. Choices are added only with `search=` and when at most 10 choice fields
   are returned, so the default result is unchanged. `sys_choice` needs the `personalize_choices`
-  role, which `itil`, `snc_read_only` and `personalize_dictionary` don't include: on a 403 there
-  are no `choices`, and a new top-level `choices_note` says that the values could not be read,
+  role, which `itil`, `snc_read_only` and `personalize_dictionary` don't include: on a 403 the
+  choices come from the form's UI metadata (next item), and only when that also fails are there
+  no `choices`, and a new top-level `choices_note` says that the values could not be read,
   that the model must not guess a value from a label or its position, and how to list the values
   in use with their labels (`aggregate_records` with `group_by` and `display_value="all"`).
   `choices_note` also names fields that have no choices and a read that hit its 1,000-row cap.
   The dictionary's `choice` column is read to find choice fields but is not returned.
 - **Choices after a `sys_choice` 403 come from the form's UI metadata, an undocumented
   endpoint.** When `sys_choice` refuses the identity, `get_table_schema(search=…)` reads
-  `GET /api/now/ui/meta/{table}` once (10-second timeout) and takes `columns[<field>].choices` for
+  `GET /api/now/ui/meta/{table}` once (10 seconds at most to connect and for each wait for data) and takes `columns[<field>].choices` for
   the returned choice fields. The result then says `choices_source: "ui_meta"`, and its
   `choices_note` says the values come from the form's UI metadata, which is not part of
   ServiceNow's documented REST API. This server otherwise builds only on documented surface; the
   exception is deliberate, because a read-only identity (`itil`, `snc_read_only`,
   `personalize_dictionary`) can read it, and on a base system 17 of 18 choice fields across 5
   tables gave the same values, labels and order as `sys_choice` (the 18th differed only by the
-  `NULL_OVERRIDE` row below). It fails gracefully: any error there (HTTP status, timeout, redirect,
-  HTML, invalid JSON, an unknown shape, one malformed entry in a list) gives the same result as
-  without it, the `sys_choice` 403 note and no partial list, and never fails the schema. In the
+  `NULL_OVERRIDE` row below). It fails gracefully: any error there (HTTP status, timeout, redirect loop,
+  HTML, invalid JSON, an unknown shape) gives the same result as without it, the `sys_choice`
+  403 note, and never fails the schema; one malformed entry in a field's list drops that field's
+  whole list, never part of it. In the
   WorkArena run, the choices in 63 tasks came from it, and two tasks the model had missed
   (`install_status` Build = 11) passed.
 - **Choices leave out values that are not stored values**: the form's empty "-- None --" entry and
@@ -70,8 +164,32 @@
   `task_effective_number`. `--live` adds `--check`, the stdio smoke and the same size check
   against an instance, with credentials from the environment only; `--evals` adds the behaviour
   evals with a 5 USD ceiling. `.gitignore` now tracks this one skill under `.claude/skills/`.
+- **`docs/contract.json` records what the server negotiates** (`negotiation`): the protocol
+  version, the capabilities with their flags and extensions, and the server name, once for
+  `server/discover` (2026-07-28, what a current client gets) and once for the `initialize`
+  handshake (2025-11-25). A dependency bump that adds or drops a capability or an extension,
+  or moves a default protocol version, now fails the contract check. The generated block in
+  `docs/tools.md` names both.
+- A test that an `initialize` request asking for protocol version 2025-03-26 is answered with
+  2025-03-26, and that the tools, the resources and a tool call work on that session.
 
 ### Changed
+- **FastMCP 4.2** (`fastmcp>=4.2.10,<4.3`, was `>=4.1.3,<5`). The skills are now read as package
+  data and served by FastMCP's `fastmcp.skills.provider.SkillCatalogProvider`; the provider used
+  before is deprecated in 4.2 and removed in 4.3. Each skill is checked against the Agent Skills
+  specification when the server starts, and a skill that fails, or an install with no packaged
+  skills, stops the server with a configuration error; the four packaged skills pass. Reading
+  them as package data also serves them from an install made with uv's `--link-mode=symlink` or
+  from a zipped package, where 0.9.3 started without its skills. A `skill://` read returns the
+  same bytes as with the previous provider. The listing changes in four ways: a skill's
+  reference files have no description (it was "File from <skill> skill"), `_manifest` is listed
+  after a skill's other files instead of after its `SKILL.md`, and the `_meta.fastmcp.skill`
+  entry is gone, all from FastMCP; and the skills are listed in name order instead of directory
+  order. FastMCP 4.2 turns on
+  `subscriptions/listen` by default and would then advertise `listChanged` and resource
+  `subscribe`; the server turns it off, because it never sends a change notification, so the
+  capabilities stay as in 0.9.3 and no listen streams are held open. The install no longer pulls
+  in `authlib`, `keyring` and their dependencies.
 - **Breaking: `get_table_schema` and `servicenow://schema/{table_name}` return compact fields.** Each field
   has `name`, `label` and `type`. `reference` appears only on reference fields, `mandatory: true`
   only on mandatory fields, and `defined_in` only on fields inherited from a parent table.
@@ -100,6 +218,31 @@
   (Choice Lists) starts with `get_table_schema(search=<field>)` and its `choices`, keeps the
   `sys_choice` read and the in-use fallback (now with `display_value="all"`), and the skill
   declares the `personalize_choices` role.
+- **Breaking for a client that reads error text: a ServiceNow API failure is a proper MCP tool
+  error.** `ServiceNowAPIError` is now a FastMCP
+  `ToolError`: the tool result has `isError: true` and the message as it is, without the
+  `Error calling tool '<name>':` prefix, and a failed resource read returns the same message
+  without `Error reading resource '<uri>':`. The server no longer prints a Python traceback for
+  a ServiceNow 401, 403, 404 or 5xx, a timeout or a DNS or TLS failure. It logs one WARNING line,
+  `ServiceNow API error: {…}`: JSON with the tool or resource, `kind`, `status`, `method`,
+  `path`, ServiceNow's message and detail and its diagnostic headers. An unexpected exception
+  still logs its traceback. The audit line's `error` now starts with `ServiceNowAPIError:`.
+  A client or script that matched the `Error calling tool` prefix, a quoted `Response: {…}`
+  body or, over HTTP, the instance URL in error text must adapt; the status, ServiceNow's own
+  message and the hints are where they were.
+- **Over HTTP the error text no longer names the instance.** On `streamable-http` (and for an
+  in-process client or a parent server's HTTP transport) the message keeps the status,
+  ServiceNow's own error message and detail, the API path and the role and troubleshooting
+  hints. It leaves out the instance host and the `X-Is-Logged-In` and `X-Transaction-ID`
+  headers, which go to the log line instead. Over stdio and in `--check` the URL and the
+  headers stay in the text. These errors also pass FastMCP's error masking
+  (`FASTMCP_MASK_ERROR_DETAILS=true`), which until now would have hidden them.
+- **`--eval-mocks` default refusals use the new wording.** `aggregate_records.md` and
+  `get_table_schema.md` end with `… | ServiceNow error: <message>: <detail> | Headers: {…}`
+  instead of `… | Response: {"error":{…}}`, as the server now says over stdio; a test keeps
+  them equal to the server's text. This repository's mocks, the two examples' and the
+  template's are updated. `--eval-mocks` keeps existing mock files, so delete those two in
+  your own plugin to get the new text.
 
 ### Fixed
 - **`servicenow-cmdb`: CMDB Health score direction.** A `cmdb_health_scorecard` score is the
@@ -110,6 +253,11 @@
 - **Skill lint:** a lowercase snake_case name of 40 characters or more (a ServiceNow table such as
   `cmdb_data_management_policy_runtime_attributes`) no longer warns as a possible token; hex and
   base64 runs still do.
+- A first OAuth token request that fails, and any failure of the HTTP stack other than a
+  timeout or a connection error (too many redirects, a broken transfer encoding, the retry
+  after a token refresh), reached the client as the raw exception text (the instance host, the
+  token endpoint's whole answer, bytes of a response), with a traceback in the log. They are
+  API errors like the rest now, named by class.
 
 ## [0.9.3] - 2026-10-28
 

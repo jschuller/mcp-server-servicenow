@@ -82,12 +82,10 @@ CHOICES_FAILED = (
 def _refused(exc: BaseException) -> bool:
     """Whether a request failed with HTTP 403 itself.
 
-    api_request words a 403 as "Access denied (403)." at the start; other
-    errors can quote a response body that happens to contain "(403)".
+    By the status api_request records, not by the text: an instance's own error
+    message can say "(403)", and over HTTP the text is reworded.
     """
-    return isinstance(exc, ServiceNowAPIError) and str(exc).startswith(
-        "Access denied (403)"
-    )
+    return isinstance(exc, ServiceNowAPIError) and exc.status == 403
 
 
 def choices_refused(table_name: str) -> str:
@@ -497,13 +495,19 @@ def fetch_table_schema(
                 },
             )
         except ServiceNowAPIError as exc:
-            if "(403)" not in str(exc):
+            if exc.status != 403:
                 raise
             # The base system's sys_dictionary ACLs need personalize_dictionary
             # (admin includes it); itil and snc_read_only are not enough.
-            raise ServiceNowAPIError(
-                f"{exc} | Hint: reading table schemas (sys_dictionary) needs the "
+            hint = (
+                "reading table schemas (sys_dictionary) needs the "
                 "personalize_dictionary role"
+            )
+            raise ServiceNowAPIError(
+                f"{exc} | Hint: {hint}",
+                status=exc.status,
+                details={**exc.details, "hint": hint},
+                diagnostics=exc.diagnostics,
             ) from exc
         rows = result_rows(parse_json_response(response, url))
         cut = len(rows) > remaining
@@ -512,7 +516,8 @@ def fetch_table_schema(
             name = row.get("element")
             # A column a child table redefines (sys_id on every table, an
             # overridden label) is listed once, as the most specific table has it.
-            if not name or name in seen:
+            # A dictionary row whose element is not a string is no column.
+            if not isinstance(name, str) or not name or name in seen:
                 continue
             seen.add(name)
             fields.append(

@@ -104,6 +104,19 @@ def test_unreachable_oauth_token_endpoint_fails_reach(monkeypatch, capsys) -> No
     assert code == 1 and "FAIL reach" in out
 
 
+def test_a_library_error_is_reported_by_class_not_by_its_text(
+    monkeypatch, capsys
+) -> None:
+    """requests' text can quote a response or the key: --check prints the class."""
+    import requests
+
+    quoted = "Invalid header value: 'key-canary\\r' for /api?sysparm_query=canary"
+    fake = router(sys_user=requests.exceptions.InvalidHeader(quoted))
+    code, out = _run(monkeypatch, capsys, fake)
+    assert code == 1 and "FAIL reach      InvalidHeader" in out
+    assert "canary" not in out
+
+
 def test_api_key_policy_limit_is_a_warning(monkeypatch, capsys) -> None:
     fake = router(
         **{"stats/sys_user_group": ServiceNowAPIError("Authentication failed (401). x")}
@@ -218,3 +231,17 @@ class TestCliFlag:
         assert exc_info.value.code == 0
         run.assert_not_called()
         assert doctor.call_args.args[0].instance_url == "https://dev1.service-now.com"
+
+
+def test_a_long_detail_is_cut_at_a_word_and_marked() -> None:
+    from servicenow_mcp.doctor import _first_line
+
+    words = " ".join(f"word{i:03d}" for i in range(80))
+    line = _first_line(ServiceNowAPIError(words))
+    assert line.endswith(" …") and len(line) <= 302
+    assert line[:-2].split(" ")[-1] in words.split(" ")
+    assert _first_line(ServiceNowAPIError("short")) == "short"
+    # No space near the end: a plain cut, never a near-empty line.
+    assert _first_line(ServiceNowAPIError("Error: " + "x" * 400)) == (
+        "Error: " + "x" * 293 + " …"
+    )

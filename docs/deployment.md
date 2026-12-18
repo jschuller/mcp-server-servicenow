@@ -130,6 +130,20 @@ and refuses to start a non-stdio transport unless `MCP_OAUTH_*` or
 default — set `MCP_HOST=0.0.0.0` to listen on all interfaces (the Docker image
 does this, since the container boundary provides the isolation).
 
+On a loopback bind, FastMCP (4.2.9 and later) refuses a request whose `Host`
+header is not the bound address with `421 Misdirected Request`, and a
+browser-style `Origin` that is not the server's own with 403, which protects a
+local server from DNS rebinding. A tunnel or reverse proxy in front of a
+`127.0.0.1` listener usually forwards its public host name. The server accepts
+the host and origin of `--mcp-base-url` (`MCP_BASE_URL`) on its own, and logs
+that it does, so set the base URL to the public address (with static tokens
+too). For further names set `FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`
+(a JSON list; `*` patterns work). A browser client served from another origin
+(an inspector page, a web app) needs that page's origin in
+`FASTMCP_HTTP_ALLOWED_ORIGINS='["https://app.example.com"]'`, base URL or not.
+The server logs the first refused host. A `0.0.0.0` bind, as in the Docker image,
+is not checked.
+
 ### OAuth 2.1 + PKCE (recommended for production)
 
 When deployed with OAuth, each user authenticates with their own ServiceNow credentials. The server acts as an OAuth proxy: it handles DCR and consent locally, redirects users to ServiceNow for login, then exchanges the auth code for SN tokens server-side.
@@ -158,3 +172,5 @@ MCP_TRANSPORT=streamable-http
 ### Guardrails in HTTP deployments
 
 All safety flags work over HTTP. The audit log records the OAuth user (`claims.user_name`), the static token's name, or `oauth-client:<client_id>` for a client-credentials service account; send it to a file or let the platform collect stderr (Cloud Run → Cloud Logging).
+
+Error text over HTTP does not name the instance: the host in `SERVICENOW_INSTANCE_URL` is masked as `<instance>` wherever ServiceNow's message writes it, but not another name for the same instance (the bare instance name, or its `service-now.com` name behind a custom domain) or an encoded host (`%2E` for its dots). A successful `list_records` or `aggregate_records` result with a filter or a sort does: its `list_url` is the link to the same rows in the instance's list view, so it carries the host and the query on every transport. So do the instance URL in the `servicenow://instance` resource and each reference field's `link` in a record: always, except in `list_records` and `list_ci` with `response_format="concise"`. When ServiceNow refuses or fails a request, the client gets the status, ServiceNow's own error message, the API path and the role or troubleshooting hint; the `X-Is-Logged-In` / `X-Transaction-ID` headers and the low-level cause (the exception classes and an errno, never a library's own message) go to stderr instead, as one WARNING line per failure: `ServiceNow API error: {"event":"tool_call","name":"list_records","kind":"forbidden","status":403,"method":"GET","path":"/api/now/table/incident","sn_message":"…","headers":{"X-Transaction-ID":"…"}}`. No query string and no response body content is in that line or sent to the client (a body that is not ServiceNow's JSON error is described by type and length only); the audit line has the redacted query. That covers the lines this server writes at the default log level, where it also holds `urllib3` at ERROR and `httpx2` at WARNING. It does not cover debug logging: with `--debug` urllib3 logs every request line with its full query string, and with `FASTMCP_LOG_LEVEL=DEBUG` FastMCP logs each tool call's arguments, `query` and written `data` included. Keep both off in a shared deployment whose logs are collected. These failures are FastMCP tool errors, so they also pass FastMCP's error masking: with `FASTMCP_MASK_ERROR_DETAILS=true` an unexpected exception reaches the client as `Error calling tool '<name>'` with no detail, while ServiceNow's refusals and the policy refusals keep their text.

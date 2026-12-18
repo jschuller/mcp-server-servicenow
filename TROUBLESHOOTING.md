@@ -14,15 +14,19 @@ Start with `mcp-server-servicenow --check` (or `uvx mcp-server-servicenow --chec
 
 ## Reading Error Messages
 
-Error messages from this MCP server include diagnostic context from ServiceNow's response — the response body and key headers (`X-Is-Logged-In`, `X-Transaction-ID`). This context often pinpoints the exact cause:
+Error messages from this MCP server include diagnostic context from ServiceNow's response — ServiceNow's own error message and detail (`ServiceNow error: …`) and key headers (`X-Is-Logged-In`, `X-Transaction-ID`). This context often pinpoints the exact cause:
 
 - **403 with `WebServicePolicyValidator`** → The table needs `ws_access=true` in its dictionary entry
 - **403 with ACL reference** → The user lacks the required role or ACL for that operation
 - **404** → The table or record doesn't exist, or an ACL hides the record from this identity: a record the user may not read answers 404, not 403
-- **`Invalid table name '…'`** → The name contains characters other than letters, digits and `_` (typos with spaces or slashes are rejected before any request is made)
+- **`Invalid table name (N characters)`** → The name contains characters other than letters, digits and `_` (typos with spaces or slashes are rejected before any request is made)
 - **401 with `X-Is-Logged-In: false`** → Credentials are invalid (not just expired)
 
 The `X-Transaction-ID` header can be given to a ServiceNow admin to look up the exact server-side log entry.
+
+That is the message over stdio and in `--check`. Over HTTP (`--transport streamable-http`) the reader may be remote, so the message keeps the status, ServiceNow's own error message, the API path and the hints, and leaves out the instance host and the headers. The server's log has them: one `ServiceNow API error: {…}` WARNING line per failure, JSON with the tool or resource, `kind`, `status`, `method`, `path`, `sn_message`, `sn_detail` and `headers` (`X-Transaction-ID` included). A failure ServiceNow answered, a timeout or a DNS or TLS error logs no Python traceback; a traceback in the log means a bug in the server.
+
+This server's error text, the log lines it writes at the default level and the audit line's `error` quote no response body and no request query string, on any transport (the audit line keeps the query in its own field, with password-, secret- and token-like values masked): a body can hold a record's field values, and a query can hold filter values. A low-level failure is named by its exception classes and an errno (`Detail: ConnectionError <- MaxRetryError <- NewConnectionError <- ConnectionRefusedError [errno 61]`), never by the library's own message, which can quote either. `--debug` is different: the HTTP libraries then log every request line with its full query string, so use it only with data you would put in a log. Only the `message` and `detail` of ServiceNow's JSON error are shown. Any other body (an HTML page, a cut-off or unexpected JSON body) is described instead, for example `Response: text/html, 5321 characters, not JSON, not shown`. To see such a body, repeat the request with `curl`.
 
 ## Instance is hibernating
 PDIs hibernate after inactivity. Wake it at [developer.servicenow.com](https://developer.servicenow.com/dev.do#!/home?wu=true) — sign in and the instance wakes, or click your instance and select "Wake Up". You'll get HTML login pages instead of JSON until it's awake.
@@ -45,9 +49,9 @@ Desktop apps (Claude Desktop, some IDEs) do not inherit your shell's `PATH`, so 
 - **API key (`--auth-type api_key`):** a key authenticates only where a REST API access policy maps its auth profile for that API, method and resource — the global policy cannot carry token auth. A policy for Table API GET does not cover `aggregate_records` (Aggregate API, `/now/stats`), writes (PATCH/POST/DELETE), or a resource it does not list (e.g. `/now/table/{tableName}/{sys_id}`). The 401 names the method; add a policy per API you need. The server sends the key in `x-sn-apikey`, ServiceNow's default auth parameter; if your admin created a custom header parameter, set `SERVICENOW_API_KEY_HEADER` to its name
 
 ## 403 Access Denied
-The error message includes the ServiceNow response body, which typically names the specific policy or ACL that blocked access. Common causes:
+The error message includes ServiceNow's own error message and detail, which typically name the specific policy or ACL that blocked access. Common causes:
 - **`WebServicePolicyValidator`** — The table's `ws_access` property is not set to `true`. Fix: go to System Definition > Tables, find the table, check "Allow access to this table via web services"
-- **Missing role** — The integration user needs the appropriate role (e.g., `itil` for incident, `cmdb_read` for CMDB). Check the error body for the specific role required
+- **Missing role** — The integration user needs the appropriate role (e.g., `itil` for incident, `cmdb_read` for CMDB). Check ServiceNow's error message for the specific role required
 - **Cross-scope restriction** — If accessing a scoped app's table, ensure cross-scope privileges are configured
 - **Least-privilege identities** — see [roles per tool](docs/tools.md#roles): `get_table_schema` and `servicenow://schema/*` need `personalize_dictionary` (the 403 says so); update-set tools need `admin`; deleting incidents needs `itil_admin`; `snc_read_only` refuses every write. `get_system_properties` without `admin` returns an empty list rather than a 403
 
@@ -70,6 +74,9 @@ These tables fail API-level ACL validation over REST regardless of role. Use `v_
 
 ## `SERVICENOW_SKILLS=off` but Claude Code still has the `/servicenow:…` skills
 `off` controls only what the server serves (`skill://` resources, `servicenow://help/query-syntax` and the skill part of the instructions). The Claude Code plugin installs the four skills from its own folder, and Claude Code loads them whatever this setting says. For the tools only, disable the plugin (`claude plugin disable servicenow@mcp-server-servicenow`), then add the server on its own with `claude mcp add … -e SERVICENOW_SKILLS=off`; see [configuration](docs/configuration.md#skills).
+
+## HTTP: `421 Misdirected Request` or `403 Forbidden Origin` behind a tunnel or proxy
+On a `127.0.0.1` bind, FastMCP refuses a `Host` other than the bound address (421) and a browser `Origin` other than the server's own (403). The server accepts the host and origin of `--mcp-base-url` by itself, so set it to the public URL. A browser client served from another origin needs that origin in `FASTMCP_HTTP_ALLOWED_ORIGINS`. For any other name set `FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'` and, if needed, `FASTMCP_HTTP_ALLOWED_ORIGINS='["https://mcp.example.com"]'`. Both are JSON lists: a plain `mcp.example.com` stops the server at startup with a pydantic `ValidationError` (`list_type`). See [deployment](docs/deployment.md#security-model).
 
 ## Audit log noise in stdio clients
 One JSON line per tool call goes to stderr by default (Claude Desktop: `~/Library/Logs/Claude/mcp-server-servicenow.log`; Claude Code: debug logs only). Use `--audit-log off` to silence it or `--audit-log /path/audit.jsonl` to write a file. Written field values are never logged, only their names. The encoded query is logged (password-, secret- and token-like values masked, 200 characters at most), so it can hold filter values such as names or email addresses; turn the log off or keep the file private if that matters.

@@ -174,14 +174,16 @@ All settings can be passed as CLI args or environment variables. See `.env.examp
 | `SERVICENOW_API_KEY_HEADER` | `--api-key-header` | API key header name (default: `x-sn-apikey`, ServiceNow's default auth parameter) |
 | `SERVICENOW_TOKEN_URL` | `--token-url` | OAuth token URL (default: `<instance>/oauth_token.do`) |
 | `SERVICENOW_TIMEOUT` | `--timeout` | HTTP timeout in seconds (default: 30) |
-| `SERVICENOW_DEBUG` | `--debug` | Debug logging (`true`/`false`) |
+| `SERVICENOW_DEBUG` | `--debug` | Debug logging (`true`/`false`). The HTTP libraries then log every request line with its full query string (filter values included) and parts of a malformed answer: not for data you would not put in a log |
 | `MCP_TRANSPORT` | `--transport` | `stdio` (default) or `streamable-http` |
 | `MCP_HOST` | `--host` | HTTP bind address (default: `127.0.0.1`; set `0.0.0.0` to listen on all interfaces) |
+| `FASTMCP_HTTP_ALLOWED_HOSTS` | — | Extra `Host` names a loopback HTTP bind accepts, as a JSON list (`["mcp.example.com"]`). Needed only for public names other than `--mcp-base-url`'s host, which is accepted on its own; without it such requests get 421. Read by FastMCP |
+| `FASTMCP_HTTP_ALLOWED_ORIGINS` | — | Extra browser origins a loopback HTTP bind accepts, as a JSON list (`["https://app.example.com"]`): a browser client served from another origin than the base URL gets 403 without it. Read by FastMCP |
 | `PORT` | `--port` | HTTP port (default: 8080) |
 | `MCP_STATIC_TOKENS` | `--mcp-static-tokens` | Comma-separated static bearer tokens for MCP endpoint auth (CI/CD), each `token` or `name:token`; the name (letters, digits, `.`, `_`, `-`; up to 32) is what the audit log records as `user` (default `static-client-<position>`). A token must not contain `,`, and an unnamed one must not contain `:` (startup warns when an entry has a `:` but no valid name). Under 32 characters logs a warning; a repeated token or name stops startup |
 | `MCP_OAUTH_CLIENT_ID` | `--mcp-oauth-client-id` | SN OAuth app client ID for MCP endpoint auth |
 | `MCP_OAUTH_CLIENT_SECRET` | `--mcp-oauth-client-secret` | SN OAuth app client secret for MCP endpoint auth |
-| `MCP_BASE_URL` | `--mcp-base-url` | Public URL of this MCP server |
+| `MCP_BASE_URL` | `--mcp-base-url` | Public URL of this MCP server. On a loopback bind its host and origin also pass FastMCP's Host/Origin check (behind a tunnel or reverse proxy) |
 
 Pass secrets as environment variables, not CLI args: `--password`, `--client-secret`, `--api-key`,
 `--mcp-static-tokens` and `--mcp-oauth-client-secret` show up in shell history and process listings.
