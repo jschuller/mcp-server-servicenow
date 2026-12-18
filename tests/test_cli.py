@@ -841,6 +841,12 @@ class TestBaseUrlGuardAllowlists:
         assert got["allowed_hosts"][-1] == "xn--bcher-kva.example"
         assert got["allowed_origins"] == ["https://xn--bcher-kva.example"]
 
+    @pytest.mark.parametrize(
+        "base", ["https://mcp.example.com:abc", "https://mcp.example.com:99999"]
+    )
+    def test_malformed_port_gets_nothing(self, base):
+        assert cli._base_url_guard_allowlists("127.0.0.1", base) == {}
+
     def test_wildcard_host_is_not_widened(self):
         assert (
             cli._base_url_guard_allowlists("127.0.0.1", "https://*.example.com") == {}
@@ -1005,6 +1011,14 @@ class TestBaseUrlGuardServed:
         # The guard is still on for everything else.
         assert codes["foreign host /mcp"] == 421
         assert codes["foreign origin /mcp"] == 403
+
+    def test_log_names_the_base_host_when_already_configured(self, monkeypatch, caplog):
+        import fastmcp
+
+        caplog.set_level("INFO", logger="servicenow_mcp.cli")
+        monkeypatch.setattr(fastmcp.settings, "http_allowed_hosts", ["mcp.example.com"])
+        self._served_app(monkeypatch, "127.0.0.1")
+        assert "also accepting mcp.example.com (from --mcp-base-url)" in caplog.text
 
     def test_any_interface_bind_is_still_not_host_checked(self, monkeypatch):
         import asyncio

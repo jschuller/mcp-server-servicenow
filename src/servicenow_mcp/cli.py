@@ -584,7 +584,10 @@ def _base_url_guard_allowlists(host: str, base_url: Optional[str]) -> dict:
         public_host = parts.hostname.encode("idna").decode("ascii")
     except UnicodeError:
         return {}
-    port = f":{parts.port}" if parts.port else ""
+    try:
+        port = f":{parts.port}" if parts.port else ""
+    except ValueError:
+        return {}  # a malformed port: OAuth refuses it at startup; never fail here
     hosts = [*(fastmcp.settings.http_allowed_hosts or []), host, public_host]
     origin = f"{parts.scheme}://{public_host}{port}"
     origins = [*(fastmcp.settings.http_allowed_origins or []), origin]
@@ -841,7 +844,7 @@ def main() -> None:
             if guard_lists:
                 logger.info(
                     "HTTP Host check: also accepting %s (from --mcp-base-url)",
-                    guard_lists["allowed_hosts"][-1],
+                    urlsplit(guard_lists["allowed_origins"][-1]).hostname,
                 )
             mcp.run(
                 transport=args.transport,
