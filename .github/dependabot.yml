@@ -1,4 +1,4 @@
-# Dependabot version updates (homelab-governance supply-chain baseline, 2026-10-20). They replace renovate.json:
+# Dependabot version updates (the maintainer's supply-chain baseline, 2026-10-20). They replace renovate.json:
 # the Renovate app was never installed, so it opened no pull request here.
 # Every ecosystem waits out a cooldown: 7 days by default, and 14 for a semver-major bump where the ecosystem supports
 # per-bump days (uv). docker supports default-days only, and a new python image tag is a new Python minor, so it waits 14.

@@ -109,6 +109,9 @@ exclude = [
     "evals/",
     "examples/",
     "CLAUDE.md",
+    "RELEASING.md",
+    "scripts/log_evals_to_mlflow.py",
+    "scripts/log_starshell_to_mlflow.py",
     "actions/",
     "*.png",
     "uv.lock",
@@ -139,8 +142,8 @@ warn_unused_configs = true
 testpaths = ["tests"]
 asyncio_mode = "auto"
 
-# Not part of the package: scripts/log_evals_to_mlflow.py logs eval results to a
-# homelab MLflow server (RELEASING.md, "Behaviour evals").
+# Not part of the package (left out of the wheel and the sdist): the two
+# scripts/log_*_to_mlflow.py loggers write eval results to the maintainer's MLflow server.
 [dependency-groups]
 mlflow = [
     "mlflow-skinny>=3.17,<4",
