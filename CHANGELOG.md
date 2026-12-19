@@ -177,7 +177,7 @@
 - **The Claude Code plugin starts its server with `SERVICENOW_SKILLS=off`** (it was `on`)
   unless the shell that starts Claude Code sets the variable. Claude Code lists the skills a
   server serves as well as a plugin's own skills, so with the server's copy on, each of the four
-  skills was listed twice. Plugin users get the same four skills from the plugin's folder, which
+  skills would be listed twice. Plugin users get the same four skills from the plugin's folder, which
   also load in `claude -p` and the Agent SDK, where served skills are not loaded. The server's
   own default stays `on`.
 - **FastMCP 4.2** (`fastmcp>=4.2.10,<4.3`, was `>=4.1.3,<5`). The skills are now read as package
@@ -252,7 +252,7 @@
 
 ### Fixed
 - **The Claude Code plugin's server starts when only the variables for one sign-in method are
-  set.** Claude Code 2.1.353 (and possibly earlier) refuses to start a plugin's MCP server when a
+  set.** Claude Code 2.1.353 (earlier versions not checked) refuses to start a plugin's MCP server when a
   `${VAR}` in its `env` has no default and is unset ("Missing environment variables"), so a
   basic-auth setup without `SERVICENOW_CLIENT_ID` and `SERVICENOW_CLIENT_SECRET`, or an API-key
   setup without a username, got no server. `SERVICENOW_AUTH_TYPE`, `SERVICENOW_USERNAME`,
