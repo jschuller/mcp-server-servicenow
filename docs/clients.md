@@ -41,7 +41,7 @@ claude plugin marketplace add jschuller/mcp-server-servicenow
 claude plugin install servicenow@mcp-server-servicenow
 ```
 
-The plugin reads these variables from the shell that starts Claude Code. It runs the server release it ships with (`uvx mcp-server-servicenow==X.Y.Z`), so updating the plugin brings the next server too. To develop on it: `claude --plugin-dir /path/to/mcp-server-servicenow`. 0.8.0 renamed the 0.7.x commands (see the [changelog](../CHANGELOG.md)).
+The plugin reads these variables from the shell that starts Claude Code. Only `SERVICENOW_INSTANCE_URL` is required: Claude Code doesn't start the plugin's server without it, and says so in `/mcp`. It runs the server release it ships with (`uvx mcp-server-servicenow==X.Y.Z`), so updating the plugin brings the next server too. To develop on it: `claude --plugin-dir /path/to/mcp-server-servicenow`. 0.8.0 renamed the 0.7.x commands (see the [changelog](../CHANGELOG.md)).
 
 The plugin starts its server with `SERVICENOW_SKILLS=off` unless the shell sets the variable: Claude Code lists the skills a server serves as well as a plugin's own, so with the server's copy on, each of the four skills would be listed twice. The plugin's skills load from its own folder either way; `off` controls only what the server serves ([configuration](configuration.md#skills)). Set `SERVICENOW_SKILLS=on` in the shell that starts Claude Code to have the server serve them too. For the tools only, add the server with `claude mcp add` ([above](#claude-code)) instead of the plugin.
 
