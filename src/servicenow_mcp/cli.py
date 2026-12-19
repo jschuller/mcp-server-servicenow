@@ -554,6 +554,27 @@ def _is_loopback_bind(host: str) -> bool:
         return False
 
 
+def _base_url_host(base_url: str) -> Optional[str]:
+    """The host of an http(s) base URL as clients send it, or None.
+
+    Clients send an internationalised name in its ASCII (punycode) form. A host
+    with '*' gives None: FastMCP matches its lists as patterns, so a URL must
+    never widen them.
+    """
+    try:
+        parts = urlsplit(base_url)
+    except ValueError:
+        return None  # e.g. unbalanced brackets: add nothing, never stop startup
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return None
+    if "*" in parts.hostname:
+        return None
+    try:
+        return parts.hostname.encode("idna").decode("ascii")
+    except UnicodeError:
+        return None
+
+
 def _base_url_guard_allowlists(host: str, base_url: Optional[str]) -> dict:
     """Let the public URL named by --mcp-base-url through FastMCP's loopback guard.
 
@@ -574,16 +595,10 @@ def _base_url_guard_allowlists(host: str, base_url: Optional[str]) -> dict:
 
     if fastmcp.settings.http_host_origin_protection is False:
         return {}  # the operator turned the check off: nothing to add
+    public_host = _base_url_host(base_url)
+    if public_host is None:
+        return {}
     parts = urlsplit(base_url)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        return {}
-    if "*" in parts.hostname:
-        return {}  # FastMCP matches the lists as patterns: never widen from a URL
-    try:
-        # Clients send an internationalised name in its ASCII (punycode) form.
-        public_host = parts.hostname.encode("idna").decode("ascii")
-    except UnicodeError:
-        return {}
     try:
         port = f":{parts.port}" if parts.port else ""
     except ValueError:
@@ -844,7 +859,7 @@ def main() -> None:
             if guard_lists:
                 logger.info(
                     "HTTP Host check: also accepting %s (from --mcp-base-url)",
-                    urlsplit(guard_lists["allowed_origins"][-1]).hostname,
+                    _base_url_host(args.mcp_base_url),
                 )
             mcp.run(
                 transport=args.transport,
