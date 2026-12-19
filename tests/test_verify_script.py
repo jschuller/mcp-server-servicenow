@@ -240,3 +240,118 @@ def test_fake_refuses_what_it_does_not_model(fake: Any) -> None:
     with pytest.raises(verify.FakeRequestError):
         fake("GET", url, 30, params={"sysparm_query": "name=task", "sysparm_view": "x"})
     assert len(fake.errors) == 2
+
+
+# --- skipped checks -----------------------------------------------------------------------
+
+
+def test_skipped_check_neither_passes_nor_fails() -> None:
+    skipped = verify.Check("private-names", True, 0.0, "no private list", skipped=True)
+    assert verify.check_line(skipped).startswith("SKIP private-names (0.0s) - ")
+    checks = [_check("lint", True), skipped]
+    assert verify.verdict_line(checks, ["offline"]) == (
+        "VERIFY: PASS - scripts/verify.py (offline) - 1/1 checks; skipped: private-names"
+    )
+    assert verify.exit_code(checks) == 0
+    assert verify.exit_code([skipped]) == 1  # nothing ran: not a PASS
+
+
+def test_run_check_turns_skip_into_a_skipped_check() -> None:
+    def no_list() -> Any:
+        raise verify.Skip("no private list")
+
+    check = verify.run_check("private-names", no_list)
+    assert check.skipped and check.evidence == "no private list"
+
+
+# --- dist-files and private-names ----------------------------------------------------------
+
+
+def _dists(tmp_path: Path) -> Any:
+    import io
+    import tarfile
+    import zipfile
+
+    sdist = tmp_path / "pkg-1.2.3.tar.gz"
+    with tarfile.open(sdist, "w:gz") as tar:
+        for name, body in (
+            ("pkg-1.2.3/README.md", b"hello"),
+            ("pkg-1.2.3/src/a.py", b"x = 1"),
+        ):
+            info = tarfile.TarInfo(name)
+            info.size = len(body)
+            tar.addfile(info, io.BytesIO(body))
+    wheel = tmp_path / "pkg-1.2.3-py3-none-any.whl"
+    with zipfile.ZipFile(wheel, "w") as whl:
+        whl.writestr("pkg/a.py", "x = 1")
+        whl.writestr("pkg-1.2.3.dist-info/METADATA", "Name: pkg")
+    return sdist, wheel
+
+
+def test_dist_contents_drop_the_version(tmp_path: Path) -> None:
+    names = sorted(n for n, _ in verify.dist_contents(*_dists(tmp_path)))
+    assert names == [
+        "sdist README.md",
+        "sdist src/a.py",
+        "wheel <dist-info>/METADATA",
+        "wheel pkg/a.py",
+    ]
+
+
+def test_compare_dist_files() -> None:
+    same = ["sdist README.md", "wheel pkg/a.py"]
+    passed, evidence, _ = verify.compare_dist_files(same, same)
+    assert passed and evidence.startswith("sdist 1 files, wheel 1 files; match ")
+    passed, evidence, output = verify.compare_dist_files(
+        ["sdist README.md", "sdist RELEASING.md"], same
+    )
+    assert not passed
+    assert "built but not listed: sdist RELEASING.md" in evidence
+    assert "listed but not built: wheel pkg/a.py" in evidence
+    assert "--write-dist-files" in output
+
+
+def test_committed_dist_files_list_is_sorted_and_version_free() -> None:
+    listed = verify.read_dist_files(verify.DIST_FILES)
+    assert listed == sorted(listed) and listed
+    assert all(line.split(" ", 1)[0] in ("sdist", "wheel") for line in listed)
+    assert not any(".dist-info/" in line for line in listed)
+
+
+def test_read_private_names() -> None:
+    names, allowed = verify.read_private_names(
+        "# comment\n\nInternal-Host\nallow scripts/log_*.py\n  other.name  \n"
+    )
+    assert names == ["internal-host", "other.name"]
+    assert allowed == ["scripts/log_*.py"]
+
+
+def test_private_name_report_never_shows_a_name() -> None:
+    names = ["zz-secret-host"]
+    items = [
+        ("docs/a.md", b"see ZZ-Secret-Host twice: zz-secret-host"),
+        ("scripts/log_x.py", b"zz-secret-host"),
+        ("README.md", b"clean"),
+    ]
+    tree = verify.name_hits(items, names)
+    assert tree == {"docs/a.md": 2, "scripts/log_x.py": 1}
+    passed, evidence, output = verify.private_name_report(
+        names, ["scripts/log_*.py"], tree, {"sdist docs/a.md": 2}
+    )
+    assert not passed
+    assert "docs/a.md" in evidence and "sdist docs/a.md" in output
+    assert "(1 allowed files skipped)" in evidence
+    assert "zz-secret-host" not in (evidence + output).lower()
+    passed, evidence, _ = verify.private_name_report(
+        names, ["scripts/log_*.py"], {}, {}
+    )
+    assert passed and evidence.startswith("1 private names; tracked files: 0 hits")
+
+
+def test_private_names_skip_without_a_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(verify.PRIVATE_NAMES_ENV, str(tmp_path / "absent.txt"))
+    with pytest.raises(verify.Skip) as skip:
+        verify.check_private_names()
+    assert str(tmp_path) not in str(skip.value)  # the list's own path is not printed
