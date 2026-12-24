@@ -410,6 +410,31 @@ def record_url(api_url: str, table_name: str, sys_id: str) -> str:
     return ui_url(api_url, page)
 
 
+# Access rules, and the roles attached to them.
+_ACCESS_RULE_PATH = re.compile(r"/api/now/table/sys_security_acl(?:_role)?(?:/|$|\?)")
+
+
+def forbidden_hint(method: str, url: str) -> str:
+    """What to check after a 403.
+
+    A write to an access rule is refused for an admin too, until the session is
+    elevated to security_admin, so "may lack permissions" alone sends an admin
+    looking for a role they already hold.
+    """
+    hint = (
+        "The user may lack permissions for this API; "
+        f"roles per tool: {_DOCS}/docs/tools.md#roles."
+    )
+    if method.upper() != "GET" and _ACCESS_RULE_PATH.search(url):
+        hint += (
+            " Changing access rules (ACLs) also needs a session elevated to "
+            "security_admin: admin alone is refused, and this server does not "
+            "elevate. Say so, and have someone make the change in the instance "
+            "after elevating their role."
+        )
+    return hint
+
+
 _TABLE_RECORD_PATH = re.compile(r"/api/now/table/[^/?]+/[0-9a-f]{32}(?:$|\?)")
 
 
@@ -672,10 +697,7 @@ def api_request(
             hint,
         )
     if response.status_code == 403:
-        hint = (
-            "The user may lack permissions for this API; "
-            f"roles per tool: {_DOCS}/docs/tools.md#roles."
-        )
+        hint = forbidden_hint(method, url)
         raise refused("forbidden", f"Access denied (403). {hint}", response, hint)
     if response.status_code == 404:
         hint = (

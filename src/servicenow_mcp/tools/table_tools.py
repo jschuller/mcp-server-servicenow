@@ -14,6 +14,7 @@ from servicenow_mcp.middleware.read_only_identity import caller_claims
 from servicenow_mcp.server import get_config, make_sn_request, mcp
 from servicenow_mcp.tools import annotations
 from servicenow_mcp.tools.results import RecordList
+from servicenow_mcp.utils.flow_values import decode_flow_inputs
 from servicenow_mcp.utils.http import (
     ServiceNowAPIError,
     build_url,
@@ -643,6 +644,7 @@ def list_records(
         ),
     ]
     drop_added_fields(result, added)
+    decode_flow_inputs(table_name, result)
     payload: RecordList = {"count": len(result), "records": result}
     warning = " ".join(text for text in warnings if text)
     if warning:
@@ -683,7 +685,9 @@ def get_record(
     query_params.update(display_value_params(display_value))
 
     response = make_sn_request("GET", url, config.timeout, params=query_params)
-    return record_result(parse_json_response(response, url))
+    record = record_result(parse_json_response(response, url))
+    decode_flow_inputs(table_name, [record])
+    return record
 
 
 def saved_record(

@@ -63,6 +63,7 @@ sdist src/servicenow_mcp/tools/update_set_tools.py
 sdist src/servicenow_mcp/utils/__init__.py
 sdist src/servicenow_mcp/utils/causes.py
 sdist src/servicenow_mcp/utils/config.py
+sdist src/servicenow_mcp/utils/flow_values.py
 sdist src/servicenow_mcp/utils/http.py
 sdist src/servicenow_mcp/utils/records.py
 sdist src/servicenow_mcp/utils/schema.py
@@ -112,6 +113,7 @@ wheel servicenow_mcp/tools/update_set_tools.py
 wheel servicenow_mcp/utils/__init__.py
 wheel servicenow_mcp/utils/causes.py
 wheel servicenow_mcp/utils/config.py
+wheel servicenow_mcp/utils/flow_values.py
 wheel servicenow_mcp/utils/http.py
 wheel servicenow_mcp/utils/records.py
 wheel servicenow_mcp/utils/schema.py
