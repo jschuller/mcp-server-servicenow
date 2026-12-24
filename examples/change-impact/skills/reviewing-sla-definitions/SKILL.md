@@ -4,7 +4,7 @@ description: "Reviewing ServiceNow SLA, OLA and underpinning-contract definition
 license: MIT
 metadata:
   author: mcp-server-servicenow examples
-  version: "0.1.0"
+  version: "0.1.1"
   io.github.jschuller/servicenow-roles: "itil snc_read_only"
   io.github.jschuller/servicenow-tables: "contract_sla task_sla"
 ---
@@ -61,7 +61,7 @@ Find which SLA definitions breach, which overlap, and which never run. It reads 
    - the definitions that never attach;
    - recommendations: merge overlaps, retire the unused, and look first at high breach rates on high-priority targets.
 
-   Recommend; don't change definitions.
+   Recommend; don't change definitions. Whoever makes the change needs `sla_admin`, `sla_manager` or `admin`.
 
 ## Tips
 
@@ -70,5 +70,5 @@ Find which SLA definitions breach, which overlap, and which never run. It reads 
 - The ServiceNow docs describe the definition fields and the task SLA stages; cite them in your report if the audience needs the background.
 
 ## Sources
-- [Create an SLA definition](https://www.servicenow.com/docs/r/brazil/it-service-management/service-level-management/t_CreateAnSLADefinition.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/it-service-management/service-level-management/t_CreateAnSLADefinition.md)
-- [Task SLA table](https://www.servicenow.com/docs/r/brazil/it-service-management/service-level-management/r_TaskSLATable.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/it-service-management/service-level-management/r_TaskSLATable.md)
+- [Create an SLA definition](https://www.servicenow.com/docs/r/brazil/it-service-management/service-level-management/t_CreateAnSLADefinition.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/it-service-management/service-level-management/t_CreateAnSLADefinition.md)
+- [Task SLA table](https://www.servicenow.com/docs/r/brazil/it-service-management/service-level-management/r_TaskSLATable.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/it-service-management/service-level-management/r_TaskSLATable.md)

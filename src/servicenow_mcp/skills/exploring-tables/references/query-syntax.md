@@ -122,7 +122,7 @@ sys_updated_onONToday@javascript:gs.beginningOfToday()@javascript:gs.endOfToday(
 ```
 
 ## Sources
-- [MobileGlideRecord - Scoped](https://www.servicenow.com/docs/r/brazil/api-reference/MobileGlideRecordScopedAPI.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/api-reference/MobileGlideRecordScopedAPI.md)
-- [GlideSystem - Global](https://www.servicenow.com/docs/r/brazil/api-reference/server-api-reference/c_GlideSystemAPI.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/api-reference/server-api-reference/c_GlideSystemAPI.md)
-- [Table API](https://www.servicenow.com/docs/r/brazil/api-reference/rest-apis/c_TableAPI.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/api-reference/rest-apis/c_TableAPI.md)
-- [Enforce field ACLs for inbound query requests](https://www.servicenow.com/docs/r/brazil/platform-security/instance-security-hardening-settings/sc-enforce-field-acls-for-inbound-query-requests.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/platform-security/instance-security-hardening-settings/sc-enforce-field-acls-for-inbound-query-requests.md)
+- [MobileGlideRecord - Scoped](https://www.servicenow.com/docs/r/brazil/api-reference/MobileGlideRecordScopedAPI.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/api-reference/MobileGlideRecordScopedAPI.md)
+- [GlideSystem - Global](https://www.servicenow.com/docs/r/brazil/api-reference/server-api-reference/c_GlideSystemAPI.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/api-reference/server-api-reference/c_GlideSystemAPI.md)
+- [Table API](https://www.servicenow.com/docs/r/brazil/api-reference/rest-apis/c_TableAPI.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/api-reference/rest-apis/c_TableAPI.md)
+- [Enforce field ACLs for inbound query requests](https://www.servicenow.com/docs/r/brazil/platform-security/instance-security-hardening-settings/sc-enforce-field-acls-for-inbound-query-requests.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/platform-security/instance-security-hardening-settings/sc-enforce-field-acls-for-inbound-query-requests.md)
