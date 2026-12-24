@@ -4,7 +4,7 @@ description: "Reviewing who holds which ServiceNow roles and explaining access d
 license: MIT
 metadata:
   author: jschuller
-  version: "2.1.1"
+  version: "2.1.2"
   io.github.jschuller/servicenow-roles: "itil snc_read_only"
   io.github.jschuller/servicenow-tables: "sys_user_has_role sys_user_grmember sys_group_has_role sys_user sys_user_group"
 ---
