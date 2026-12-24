@@ -652,35 +652,34 @@ async def _until(check, seconds=ORDER_WAIT, pause=ORDER_PAUSE):
     return await check()
 
 
+async def order_flows(c, request_id, states):
+    """The flows of a request and of its items that are in one of ``states``."""
+    items = await _rows(c, "sc_req_item", f"request={request_id}", "sys_id")
+    sources = ",".join([request_id, *(row["sys_id"] for row in items)])
+    query = f"source_recordIN{sources}^stateIN{states}"
+    return await _rows(c, "sys_flow_context", query, "sys_id,state")
+
+
 async def withdraw_order(c, request_id):
     """Reject one order, let its flows end, delete it.
 
-    True when the request, its items and their running flows are gone.
-
-    An order starts a flow that waits for an approval. Deleting the request
-    leaves that flow waiting for ever, so the request is rejected first, which
-    ends it. A rejection before the flow waits could come too early to be seen.
+    True when the request, its items and their running flows are gone. An order
+    starts a flow that waits for an approval. Deleting the request leaves that
+    flow waiting for ever, so the request is rejected first, which ends it, and
+    it stays when that fails. A rejection before the flow waits could come too
+    early to be seen.
     """
-    items = await _rows(c, "sc_req_item", f"request={request_id}", "sys_id")
-    sources = ",".join([request_id, *(row["sys_id"] for row in items)])
-
-    async def flows(states):
-        return await _rows(
-            c,
-            "sys_flow_context",
-            f"source_recordIN{sources}^stateIN{states}",
-            "sys_id,name,state",
-        )
 
     async def waiting():
-        return bool(await flows("WAITING"))
+        return bool(await order_flows(c, request_id, "WAITING"))
 
     async def ended():
-        return not await flows(LIVE_FLOW)
+        return not await order_flows(c, request_id, LIVE_FLOW)
 
     try:
         if not await _until(waiting):
             info("order: no waiting flow to end", request_id)
+    finally:  # after Ctrl-C too
         rejection = {
             "table_name": "sc_request",
             "sys_id": request_id,
@@ -688,36 +687,33 @@ async def withdraw_order(c, request_id):
         }
         try:
             await c.call_tool("update_record", rejection)
-        except ToolError:  # once more: after the delete it is too late
+        except ToolError:  # once more
             await c.call_tool("update_record", rejection)
-        await _until(ended)
-    finally:
+        done = await _until(ended)
         await c.call_tool(
             "delete_record", {"table_name": "sc_request", "sys_id": request_id}
         )
     return (
-        await ended()
+        done
         and not await _rows(c, "sc_request", f"sys_id={request_id}", "sys_id")
         and not await _rows(c, "sc_req_item", f"request={request_id}", "sys_id")
     )
 
 
 async def clean_up_order(c, placed):
-    """``withdraw_order`` that never raises, and names what it could not remove."""
+    """``withdraw_order`` that names what it could not remove, and hides no error."""
     clean = False
     try:
         clean = await withdraw_order(c, placed["request_sys_id"])
     except Exception as e:  # cleanup must not mask the first error
-        info(
-            f"{placed['request_number']}: cleanup failed",
-            str(e).splitlines()[0][:120],
-        )
-    if not clean:
-        info(
-            f"{placed['request_number']} NOT cleaned up: look for the request and "
-            "its flow by hand",
-            placed["request_sys_id"],
-        )
+        info(f"{placed['request_number']}: cleanup failed", repr(e)[:160])
+    finally:  # after Ctrl-C too
+        if not clean:
+            info(
+                f"{placed['request_number']} NOT cleaned up: look for the request "
+                "and its flow by hand",
+                placed["request_sys_id"],
+            )
     return clean
 
 
@@ -780,16 +776,26 @@ async def section_g(results):
             return {row["sys_id"] for row in rows}
 
         before = await mine()
+
+        async def appeared():
+            return bool(await mine() - before)
+
         try:
             await _refused_orders(c, results, found[PHONE], phone)
             results.append(ok("refused orders left no request", await mine() == before))
             await _placed_orders(c, results, found, phone, other)
-        finally:
-            # Also an order whose answer never came: nobody has its number.
-            left = await mine() - before
-            results.append(ok("orders: no request left behind", not left))
-            if left:
-                info("requests NOT cleaned up: look by hand", ", ".join(sorted(left)))
+        except Exception as e:
+            # An order whose answer never came: nobody has its number, and it can
+            # still arrive.
+            info("orders: stopped by an error", repr(e)[:160])
+            try:
+                await _until(appeared)
+                left = ", ".join(sorted(await mine() - before)) or "none seen yet"
+            except Exception:
+                left = "could not be read"
+            info(f"requests NOT cleaned up: look for those opened by {me}", left)
+            raise
+        results.append(ok("orders: no request left behind", await mine() == before))
 
 
 async def _refused_orders(c, results, item, answers):
@@ -868,12 +874,14 @@ async def _placed_orders(c, results, found, phone, other):
                 )
             )
 
-            # Rows written by hand into sc_request would start no flow.
-            async def started(request=request):
-                query = f"source_record={request}^state!=ERROR"
-                return bool(await _rows(c, "sys_flow_context", query, "sys_id"))
+            # Rows written by hand into sc_request would start no flow, and one
+            # that fails never waits for an approval.
+            async def waits(request=request):
+                return bool(await order_flows(c, request, "WAITING"))
 
-            results.append(ok(f"order {name}: its flow started", await _until(started)))
+            results.append(
+                ok(f"order {name}: its flow waits for an approval", await _until(waits))
+            )
         finally:
             clean = await clean_up_order(c, placed)
         results.append(ok(f"order {name}: deleted, no flow left running", clean))

@@ -165,17 +165,26 @@ def test_one_call_decodes_up_to_a_total_and_leaves_the_rest(
         ]
 
 
-async def test_the_largest_decoded_value_fits_in_a_response(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("char", "is_decoded"), [("x", True), ("\u00e9", True), ('"', False)]
+)
+async def test_a_large_value_never_empties_the_response(
+    monkeypatch: pytest.MonkeyPatch, char: str, is_decoded: bool
 ) -> None:
-    script = "x" * (flow_values._MAX_DECODED - 100)
+    # A quote is escaped once in the stored JSON and again in the text copy.
+    length = (flow_values._MAX_DECODED - 100) // len(json.dumps(char)[1:-1])
+    script = char * length
     stored = packed([{"name": "script", "value": script}])
     answer(monkeypatch, [{"sys_id": SYS_ID, "values": stored}])
     async with Client(mcp) as client:
         result = await client.call_tool("list_records", {"table_name": TABLE})
     content = result.structured_content
     assert content["count"] == 1 and "truncated" not in content
-    assert content["records"][0]["values"]["decoded"][0]["value"] == script
+    value = content["records"][0]["values"]
+    if is_decoded:
+        assert value["decoded"][0]["value"] == script
+    else:
+        assert value == stored
 
 
 def test_other_tables_and_fields_are_left_alone() -> None:

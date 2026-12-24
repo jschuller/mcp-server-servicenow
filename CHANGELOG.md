@@ -135,8 +135,8 @@ Details are in the sections below. Check these before you upgrade:
   for `sys_hub_trigger_instance_v2.trigger_inputs`, `sys_hub_action_instance_v2.values`,
   `sys_hub_flow_logic_instance_v2.values` and `sys_hub_sub_flow_instance_v2.subflow_inputs`. The
   view leaves out each input's definition and empty settings, and it is read-only: change a flow in
-  Flow Designer. A value that can't be decoded stays as it was; so does one over 200 kB decoded, and
-  what comes after the first 5 MB in one call.
+  Flow Designer. A value that can't be decoded stays as it was; so does one over 200 kB decoded or too
+  large for a response, and what comes after the first 5 MB in one call.
 - **`get_catalog_item` and `order_catalog_item`: place a Service Catalog order.** An order goes
   through the Service Catalog API's Order Now, so it gets its price and starts its approvals and
   fulfilment. Before, a model could only create `sc_request` and `sc_req_item` rows, which look

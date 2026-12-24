@@ -32,10 +32,12 @@ NOTE = (
 
 _GZIP_BASE64 = "H4sI"  # how a base64 gzip stream starts
 # A few kilobytes can expand to gigabytes. Real values seen: up to 30 kB, and
-# 0.8 MB on a page of 200. One value stays under half of the response limit,
-# which counts a result's text and its structured copy.
+# 0.8 MB on a page of 200.
 _MAX_DECODED = 200_000
 _MAX_PER_CALL = 5_000_000
+# What one value may take of a response, which is cut at 500,000 bytes and holds
+# the result twice: as an object, and as text with its quotes escaped again.
+_MAX_IN_RESPONSE = 450_000
 _MAX_DEPTH = 40
 
 # On every input: its definition and the choices it offers (most of the size),
@@ -101,7 +103,10 @@ def _decode(text: Any, budget: int) -> Tuple[Any, int]:
             return None, size
         compact = _compact(decoded)
         # json.loads takes half an emoji and NaN; a tool result can't hold them.
-        json.dumps(compact, allow_nan=False, ensure_ascii=False).encode()
+        plain = json.dumps(compact, allow_nan=False, ensure_ascii=False)
+        text_copy = json.dumps(plain, ensure_ascii=False)
+        if len(plain.encode()) + len(text_copy.encode()) > _MAX_IN_RESPONSE:
+            return None, size
         return compact, size
     except (ValueError, zlib.error, RecursionError):
         return None, size

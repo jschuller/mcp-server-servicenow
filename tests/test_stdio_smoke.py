@@ -116,9 +116,7 @@ class Orders:
             "quantity": str(quantity),
             "kept": kept,
         }
-        if self.bug == "flow fails":
-            self.flows[key] = "ERROR"
-        elif self.bug != "no flow":
+        if self.bug != "no flow":
             self.flows[key] = "QUEUED" if sys_id == "phone" else "COMPLETE"
             if sys_id == "adapter":
                 self.flows[f"item-{key}"] = "QUEUED"
@@ -165,24 +163,22 @@ class Orders:
 
     def _sys_flow_context(self, query: str) -> list[dict[str, Any]]:
         sources = re.search(r"source_record(?:=|IN)([^^]+)", query)[1].split(",")
-        states = re.search(r"stateIN(.+)", query)
-        assert states or query.endswith("^state!=ERROR")
+        states = re.search(r"\^stateIN(.+)", query)[1].split(",")
         found = [
             {"sys_id": f"flow-{key}", "name": "flow", "state": state}
             for key, state in self.flows.items()
-            if key in sources
-            and (state in states[1].split(",") if states else state != "ERROR")
+            if key in sources and state in states
         ]
         for key, state in self.flows.items():
             if state == "QUEUED":
-                self.flows[key] = "WAITING"
+                self.flows[key] = "ERROR" if self.bug == "flow fails" else "WAITING"
         return found
 
     def _of(self, request: str) -> list[str]:
         return [key for key in self.flows if key in (request, f"item-{request}")]
 
     def _running(self, request: str) -> str:
-        live = {self.flows[key] for key in self._of(request)} - {"COMPLETE"}
+        live = {self.flows[key] for key in self._of(request)} - {"COMPLETE", "ERROR"}
         return ",".join(sorted(live)) or "no flow"
 
     def update_record(
@@ -247,26 +243,19 @@ async def test_each_order_is_rejected_once_its_flow_waits_then_deleted(
         (
             "flow fails",
             [
-                "order Apple iPhone 13: its flow started",
-                "order USB-C power adapter: its flow started",
+                "order Apple iPhone 13: its flow waits for an approval",
+                "order USB-C power adapter: its flow waits for an approval",
             ],
         ),
         (
             "no flow",
             [
-                "order Apple iPhone 13: its flow started",
-                "order USB-C power adapter: its flow started",
+                "order Apple iPhone 13: its flow waits for an approval",
+                "order USB-C power adapter: its flow waits for an approval",
             ],
         ),
         (
             "flow never ends",
-            [
-                "order Apple iPhone 13: deleted, no flow left running",
-                "order USB-C power adapter: deleted, no flow left running",
-            ],
-        ),
-        (
-            "rejection fails",
             [
                 "order Apple iPhone 13: deleted, no flow left running",
                 "order USB-C power adapter: deleted, no flow left running",
@@ -309,16 +298,76 @@ async def test_a_rejection_that_fails_once_is_sent_again(
     assert "WAITING" not in server.flows.values()
 
 
-async def test_an_order_whose_answer_is_lost_is_named(
+async def test_an_order_that_cannot_be_rejected_stays_and_is_named(
     smoke: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    server, _ = await run_orders(smoke, monkeypatch, "rejection fails")
+    out = capsys.readouterr().out
+    assert len(server.requests) == 2
+    assert out.count("NOT cleaned up") == 2
+    assert "FAIL orders: no request left behind" in out
+
+
+@pytest.mark.parametrize(
+    ("late", "said"), [(0, "[req0]"), (3, "[req0]"), (99, "[none seen yet]")]
+)
+async def test_an_order_whose_answer_is_lost_is_named(
+    smoke: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    late: int,
+    said: str,
+) -> None:
+    looks = iter(range(1000))
+    rows = Orders._sc_request
+
+    def arrives_late(self: Orders, query: str) -> list[dict[str, Any]]:
+        return rows(self, query) if self.requests and next(looks) >= late else []
+
+    monkeypatch.setattr(Orders, "_sc_request", arrives_late)
     with pytest.raises(ToolError, match="timed out"):
         await run_orders(smoke, monkeypatch, "answer is lost")
     out = capsys.readouterr().out
-    assert "FAIL orders: no request left behind" in out
-    assert "INFO requests NOT cleaned up: look by hand  [req0]" in out
+    assert f"INFO requests NOT cleaned up: look for those opened by me  {said}" in out
+
+
+async def test_a_dead_server_does_not_hide_the_first_error(
+    smoke: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def gone(self: Orders, _query: str) -> list[dict[str, Any]]:
+        if self.requests:
+            raise RuntimeError("Connection closed")
+        return []
+
+    monkeypatch.setattr(Orders, "_sc_request", gone)
+    with pytest.raises(ToolError, match="timed out"):
+        await run_orders(smoke, monkeypatch, "answer is lost")
+    assert "NOT cleaned up" in capsys.readouterr().out
+
+
+async def test_an_interrupted_wait_still_rejects_before_it_deletes(
+    smoke: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    until, calls = smoke._until, iter(range(100))
+
+    async def interrupted(check: Any, *args: Any) -> bool:
+        if next(calls) == 1:  # the wait at the start of the first cleanup
+            raise KeyboardInterrupt
+        return await until(check, *args)
+
+    monkeypatch.setattr(smoke, "_until", interrupted)
+    server = Orders()
+    monkeypatch.setattr(smoke, "Client", lambda _transport: server)
+    with pytest.raises(KeyboardInterrupt):
+        await smoke.section_g([])
+    assert server.log[-2:] == ["reject while WAITING", "delete while CANCELLED"]
+    assert "NOT cleaned up" in capsys.readouterr().out
 
 
 async def test_a_wrongly_accepted_order_that_stays_is_named(
