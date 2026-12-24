@@ -21,6 +21,10 @@ CREATE: Dict[str, Any] = {
     "openWorldHint": False,
 }
 
+# An order reaches people: approvers and whoever fulfils it. Codex runs a create
+# tool without asking unless a hint says that it is destructive or open-world.
+ORDER: Dict[str, Any] = {**CREATE, "openWorldHint": True}
+
 UPDATE: Dict[str, Any] = {
     "readOnlyHint": False,
     "destructiveHint": True,

@@ -243,6 +243,10 @@ Details are in the sections below. Check these before you upgrade:
   the form its own menus use, with the list page percent-encoded as one path segment. **Changes
   what a client that parses `list_url` sees:** it was the bare page
   (`/incident_list.do?sysparm_query=…`).
+- **The docs say what Codex asks before.** They said that it asks before every write. Codex CLI
+  0.162.1 asks before an update or a delete and runs a create tool without asking, in `codex exec`
+  too. `order_catalog_item` is annotated `openWorldHint: true`, so Codex asks before an order. For a
+  job that must not write, use `--read-only` or a read-only identity.
 - **`scripts/stdio_smoke.py --profile write` places two real Service Catalog orders** (items of the
   platform's demo catalog, for another active user), checks them, and removes them and their flows.
 - **The sdist is built from an allowlist** (`only-include` in `pyproject.toml`) instead of an

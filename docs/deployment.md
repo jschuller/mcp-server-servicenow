@@ -32,7 +32,7 @@ as the one service account.
 Use OAuth client credentials ([configuration.md](configuration.md#oauth-client-credentials-headless)): no user password and no browser sign-in, and the secret comes from your CI secret store as `SERVICENOW_CLIENT_SECRET`. Give the OAuth application user `itil` + `snc_read_only` so the write tools are hidden, and keep `--read-only` on when the identity could write.
 
 - **Claude Code:** `claude -p "…" --mcp-config servicenow.json --allowedTools "mcp__servicenow__list_records,mcp__servicenow__get_record"`. Name every tool the job may use; anything else is refused without a prompt.
-- **Codex:** `codex exec` runs tools annotated read-only without asking and refuses write tools.
+- **Codex:** `codex exec` runs the read tools and the create tools (`create_record`, `create_ci`, `create_update_set`, `set_current_update_set`) without asking; it refuses updates, deletes and orders. For a job that must not write, use `--read-only` or a read-only identity.
 - **GitHub Copilot's cloud agent** uses MCP tools only and ignores resources, so it won't read the skills; put the steps in the task instead.
 
 ## Docker / Cloud Run

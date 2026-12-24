@@ -150,8 +150,9 @@ the release (see Failure modes).
      are skipped.
    - Codex: `codex mcp add … -- uv run --directory . mcp-server-servicenow`,
      then `codex exec` a read question — read-only tools run without approval,
-     a skill is readable via `read_mcp_resource`, a write tool is refused by
-     `codex exec`; in the TUI a write tool shows Codex's approval prompt.
+     a skill is readable via `read_mcp_resource`, `update_record` and
+     `order_catalog_item` are refused by `codex exec` (try a `sys_id` of zeros; it
+     runs `create_record` without asking); in the TUI they show Codex's approval prompt.
    - pi (1.0+): `pi mcp add … --exposure direct -- uv run --directory . mcp-server-servicenow`,
      `pi mcp list` must report 14/22 tools and 19 resources.
    - Behaviour evals (Claude Code only, mocked tools, no instance):
