@@ -501,6 +501,9 @@ def api_request(
             params=params,
             json=json_data,
             timeout=timeout,
+            # Following one would send the API key header to the new host too:
+            # requests drops only Authorization when the host changes.
+            allow_redirects=False,
         )
     except requests.exceptions.SSLError as e:
         raise failure(
@@ -590,6 +593,7 @@ def api_request(
                     params=params,
                     json=json_data,
                     timeout=timeout,
+                    allow_redirects=False,
                 )
             except Exception as e:
                 raise failure(
@@ -620,6 +624,19 @@ def api_request(
                 "unauthorized", f"Authentication failed (401). {hint}", response, hint
             )
 
+    if 300 <= response.status_code < 400:
+        hint = (
+            "Set SERVICENOW_INSTANCE_URL to the instance's own https address; a "
+            "hibernating instance can redirect too. This server follows no "
+            "redirect, so credentials never reach another host. "
+            f"See {_TROUBLESHOOTING}#the-instance-url-redirects."
+        )
+        raise refused(
+            "redirect",
+            f"The instance answered with a redirect ({response.status_code}). {hint}",
+            response,
+            hint,
+        )
     if response.status_code == 403:
         hint = (
             "The user may lack permissions for this API; "

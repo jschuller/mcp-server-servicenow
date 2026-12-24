@@ -19,6 +19,12 @@
   origin to `FASTMCP_HTTP_ALLOWED_ORIGINS`. A page on another `localhost` port that connects to the
   loopback address itself passes this check. A server bound to `0.0.0.0`, as in the Docker image, is not
   checked.
+- **No request to ServiceNow follows a redirect.** `requests` removes the `Authorization` header
+  when a redirect names another host, but not the API key header (`x-sn-apikey`), and a 307 or 308
+  sent an OAuth token request's client secret on as well. A redirect is now an error that says to
+  correct the URL. **Breaking if `SERVICENOW_INSTANCE_URL` or `SERVICENOW_TOKEN_URL` is an address
+  that forwards** (`http://`, or a vanity address): set it to the instance's own `https` address.
+  0.9.3 is affected.
 - **A `servicenow://schema/{table_name}` read can no longer skip the table-name check.** A URI
   with a `/` in its query string (`servicenow://schema/<text>?z=/`) got past it, so other query
   text, `javascript:` expressions included, reached the two dictionary queries behind the
@@ -136,7 +142,7 @@
   exception is deliberate, because a read-only identity (`itil`, `snc_read_only`,
   `personalize_dictionary`) can read it, and on a base system 17 of 18 choice fields across 5
   tables gave the same values, labels and order as `sys_choice` (the 18th differed only by the
-  `NULL_OVERRIDE` row below). It fails gracefully: any error there (HTTP status, timeout, redirect loop,
+  `NULL_OVERRIDE` row below). It fails gracefully: any error there (HTTP status, timeout, a redirect,
   HTML, invalid JSON, an unknown shape) gives the same result as without it, the `sys_choice`
   403 note, and never fails the schema; one malformed entry in a field's list drops that field's
   whole list, never part of it. In the
@@ -145,7 +151,7 @@
 - **Choices leave out values that are not stored values**: the form's empty "-- None --" entry and
   a `sys_choice` row with value `NULL_OVERRIDE`, which only relabels that entry (base-system
   `sys_user.country` has one). A failure of the `sys_choice` read other than an HTTP error (a
-  redirect loop, a broken response) now also gives the "could not be read" note instead of an error.
+  redirect, a broken response) now also gives the "could not be read" note instead of an error.
 - **`list_records` on `sys_choice`**: a 403 now ends with a hint that names `personalize_choices`
   and points to `get_table_schema(table_name=…, search=<field>)` and the in-use fallback.
 - **`servicenow-cmdb` 2.2.0, workflow 7 "Governance coverage"**: principal classes, published
@@ -297,7 +303,7 @@
   `cmdb_data_management_policy_runtime_attributes`) no longer warns as a possible token; hex and
   base64 runs still do.
 - A first OAuth token request that fails, and any failure of the HTTP stack other than a
-  timeout or a connection error (too many redirects, a broken transfer encoding, the retry
+  timeout or a connection error (a broken transfer encoding, the retry
   after a token refresh), reached the client as the raw exception text (the instance host, the
   token endpoint's whole answer, bytes of a response), with a traceback in the log. They are
   API errors like the rest now, named by class.

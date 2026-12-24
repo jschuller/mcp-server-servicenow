@@ -34,6 +34,9 @@ PDIs hibernate after inactivity. Wake it at [developer.servicenow.com](https://d
 ## Instance not found
 `Cannot resolve the host` means DNS has no answer for the instance name. Check the URL (`https://devNNNNNN.service-now.com`, no path after the host). A PDI left unused for about ten days is reclaimed and its name stops resolving: request a new one from the developer portal.
 
+## The instance URL redirects
+`The instance answered with a redirect (302)`. The server follows no redirect: the API key header or an OAuth secret would go to whatever host the redirect names, and a redirected write would arrive as a read. Set `SERVICENOW_INSTANCE_URL` to the address the instance itself answers on, normally `https://<instance>.service-now.com`, with `https`, not `http`, and not a vanity address that forwards. If you set `SERVICENOW_TOKEN_URL` too, the message says when that address needs the same correction. A hibernating developer instance can redirect too: wake it first.
+
 ## `certificate verify failed`
 A corporate proxy that inspects TLS presents its own certificate, which Python does not trust by default. Point `REQUESTS_CA_BUNDLE` at your company's CA bundle in the server's environment (the `env` block of your client config). That file replaces the certifi bundle the server otherwise uses, so keep it current: a bundle copied from certifi before 2026.10.19 still trusts the emSign root whose eMudhra intermediate keys were compromised (GHSA-6q48-6c7w-9gw2). In HTTP mode with OAuth, the token exchange with ServiceNow uses the operating system's trust store instead: add the company CA there, or set `SSL_CERT_FILE`. If `uvx` itself fails to download the package for the same reason, set `UV_SYSTEM_CERTS=true` (or `SSL_CERT_FILE`) so uv uses the system store. Where uv is blocked by policy, `pipx run mcp-server-servicenow` or `pip install mcp-server-servicenow` work too.
 

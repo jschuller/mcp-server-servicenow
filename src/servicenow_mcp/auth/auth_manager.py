@@ -149,7 +149,11 @@ class AuthManager:
             data["username"] = oauth_config.username or ""
             data["password"] = oauth_config.password or ""
         response = requests.post(
-            token_url, headers=headers, data=data, timeout=self.timeout
+            token_url,
+            headers=headers,
+            data=data,
+            timeout=self.timeout,
+            allow_redirects=False,  # the form holds the secret
         )
 
         if response.status_code == 200:
@@ -157,7 +161,18 @@ class AuthManager:
             return
 
         hint = ""
-        if oauth_config.grant_type == "client_credentials":
+        if 300 <= response.status_code < 400:
+            # The CLI fills in the default token URL, so compare instead of
+            # testing for one.
+            if token_url == f"{self.instance_url}/oauth_token.do":
+                fix = (
+                    "SERVICENOW_INSTANCE_URL, and SERVICENOW_TOKEN_URL if you set "
+                    "it, to the instance's own https address"
+                )
+            else:
+                fix = "SERVICENOW_TOKEN_URL to the token endpoint's own https address"
+            hint = f" (a redirect, which this server does not follow: set {fix})"
+        elif oauth_config.grant_type == "client_credentials":
             hint = (
                 " (client credentials need the instance property "
                 "glide.oauth.inbound.client.credential.grant_type.enabled=true and an "
@@ -189,7 +204,11 @@ class AuthManager:
             }
             try:
                 response = requests.post(
-                    token_url, headers=headers, data=data, timeout=self.timeout
+                    token_url,
+                    headers=headers,
+                    data=data,
+                    timeout=self.timeout,
+                    allow_redirects=False,
                 )
                 if response.status_code == 200:
                     self._store_token_response(response)
