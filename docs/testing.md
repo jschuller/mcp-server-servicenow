@@ -14,7 +14,7 @@ What a tool can do depends on the ServiceNow identity behind it, so one identity
 
 | Tier | Roles | Auth | Tools listed, no flag | Expected refusals |
 |---|---|---|---|---|
-| Read-only, API key | `itil`, `snc_read_only` | API key, with a REST API access policy for Table API GET only | 14 | 401 on the Aggregate API (`aggregate_records`) and on single-record GET (`get_record`, `get_ci`), and presumably on the Service Catalog API (`get_catalog_item`; not tested); the 401 names the `list_records` call that still works. 403 on `get_table_schema` (needs `personalize_dictionary`) and on each `find_references` source |
+| Read-only, API key | `itil`, `snc_read_only` | API key, with a REST API access policy for Table API GET only | 14 | 401 on the Aggregate API (`aggregate_records`) and on single-record GET (`get_record`, `get_ci`), where the 401 names the `list_records` call that still works, and on the Service Catalog API (`get_catalog_item`), where it names the missing access policy. 403 on `get_table_schema` (needs `personalize_dictionary`) and on each `find_references` source |
 | Read-only, client credentials | `snc_read_only` only | OAuth client credentials | **22** | 403 on `cmdb_ci` and the aggregates; 404 for records an ACL hides. It cannot read its own role rows, so hiding the write tools fails open (by design: ServiceNow still refuses every write) |
 | Admin, read-only | `admin`, `snc_read_only` | OAuth client credentials | 14 | none for reads; every write refused |
 | Admin, writer | `admin` | OAuth client credentials | 22 | none; the write smoke creates and deletes a scratch incident and an empty update set |
