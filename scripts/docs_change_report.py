@@ -8,7 +8,12 @@ report says whether that matters, one entry per page:
 - Text changed: the words differ from the cited commit. Shows the diff, largest first.
 - Same text: only front matter, link targets or spacing differ. Re-cite without reading.
 
-    docs_change_report.py --docs-clone DIR [--fetch] [-o FILE] [PATH ...]
+    docs_change_report.py --docs-clone DIR [--fetch] [--live HARVEST_PY] [--recite] [-o FILE] [PATH ...]
+
+--live also checks the live docs site through the sn-docs-harvester skill's ``harvest.py``: whether
+the clone is as fresh as the site, whether either lacks a page, and whether they state different
+values. It sends one request per cited page, so it is for a maintainer's run, never for CI.
+--recite rewrites the citations of the "same text" pages to the current commit, and nothing else.
 
 PATH defaults to the shipped skills and the examples. The clone may be blobless: the pages needed
 are fetched on demand. The report quotes ServiceNow's text, which is proprietary since 2026-12-10:
@@ -29,8 +34,9 @@ from datetime import date
 from pathlib import Path, PurePosixPath
 
 REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO / "actions" / "validate-skills"))
+sys.path[:0] = [str(REPO / "actions" / "validate-skills"), str(REPO / "scripts")]
 
+import docs_live_check  # noqa: E402
 from check_citations import citations, git, head_ref  # noqa: E402
 
 DEFAULT_PATHS = [REPO / "src" / "servicenow_mcp" / "skills", REPO / "examples"]
@@ -44,6 +50,7 @@ class Page:
     commit: str
     branch: str
     cited_at: list[str] = field(default_factory=list)
+    files: set[Path] = field(default_factory=set)
     diff: list[str] = field(default_factory=list)
     candidates: list[str] = field(default_factory=list)
 
@@ -108,6 +115,7 @@ def compare(
     pages: dict[tuple[str, str, str], Page] = {}
     for f, line, commit, path, release in citations([str(p) for p in paths], branch):
         page = pages.setdefault((path, commit, release), Page(path, commit, release))
+        page.files.add(f)
         where = f.relative_to(REPO) if f.is_relative_to(REPO) else f
         page.cited_at.append(f"{where}:{line}")
 
@@ -199,6 +207,44 @@ def render(repo: Path, groups: dict[str, list[Page]], heads: dict[str, str]) -> 
     return "\n".join(out) + "\n"
 
 
+def recite(repo: Path, pages: list[Page], heads: dict[str, str]) -> int:
+    """Point each page's citations at the head commit; returns how many files changed."""
+    changed = set()
+    for page in pages:
+        head = git(repo, "rev-parse", "--short=12", heads[page.branch])[1]
+        for f in page.files:
+            old = f.read_text(encoding="utf-8")
+            new = old.replace(
+                f"ServiceNowDocs/blob/{page.commit}/{page.path}",
+                f"ServiceNowDocs/blob/{head}/{page.path}",
+            )
+            if new != old:
+                f.write_text(new, encoding="utf-8")
+                changed.add(f)
+    return len(changed)
+
+
+def live_section(
+    repo: Path, groups: dict[str, list[Page]], heads: dict, harvest: Path
+) -> str:
+    harvester = docs_live_check.load_harvester(harvest)
+    out = []
+    for release, head in heads.items():
+        cited = {}
+        for page in (
+            p for pages in groups.values() for p in pages if p.branch == release
+        ):
+            code, text = git(repo, "show", f"{head}:{page.path}")
+            cited[page.path] = text if code == 0 else None
+        listing = git(repo, "ls-tree", "-r", "--name-only", head, "markdown")[
+            1
+        ].splitlines()
+        out.append(
+            docs_live_check.render(harvester, harvest, release, cited, set(listing))
+        )
+    return "".join(out)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("paths", nargs="*", type=Path, default=DEFAULT_PATHS)
@@ -211,6 +257,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "-o", "--output", type=Path, help="write here instead of stdout"
+    )
+    parser.add_argument(
+        "--live", type=Path, metavar="HARVEST_PY", help="also check the live site"
+    )
+    parser.add_argument(
+        "--recite", action="store_true", help="update citations of same-text pages"
     )
     args = parser.parse_args(argv)
 
@@ -225,6 +277,11 @@ def main(argv: list[str] | None = None) -> int:
         )
     groups, heads = compare(args.docs_clone, args.paths, args.branch)
     report = render(args.docs_clone, groups, heads)
+    if args.live:
+        report += live_section(args.docs_clone, groups, heads, args.live.expanduser())
+    if args.recite:
+        files = recite(args.docs_clone, groups["same"], heads)
+        print(f"re-cited {len(groups['same'])} pages in {files} files", file=sys.stderr)
     if args.output:
         args.output.write_text(report, encoding="utf-8")
         print(", ".join(f"{len(pages)} {name}" for name, pages in groups.items()))
