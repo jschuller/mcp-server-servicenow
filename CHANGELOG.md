@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-24
+
+Safer errors and requests, compact table schemas with field search and choice values, and skills
+that clients can discover.
+
+### Upgrade notes
+Details are in the sections below. Check these before you upgrade:
+- **Your instance or token URL forwards to another address** (`http://`, or a vanity address): set
+  `SERVICENOW_INSTANCE_URL`, and `SERVICENOW_TOKEN_URL` if you use it, to the instance's own
+  `https` address. The server no longer follows redirects.
+- **You run HTTP on `127.0.0.1` behind a tunnel or reverse proxy:** set `--mcp-base-url` to the
+  public URL, or requests get 421. A browser client on another origin needs that origin in
+  `FASTMCP_HTTP_ALLOWED_ORIGINS`, or it gets 403.
+- **Your code reads `get_table_schema` results:** fields are compact, and `max_length` is gone.
+- **Your code reads error text:** API failures are MCP tool errors (`isError: true`), without the
+  `Error calling tool` prefix.
+- **You use the Claude Code plugin:** its server no longer serves a second copy of the skills
+  (`SERVICENOW_SKILLS=off`); the plugin still installs all four.
+
 ### Security
 - **DNS rebinding against an HTTP server on a loopback address is blocked (FastMCP 4.2.9+,
   GHSA-8wrm-97hg-3347, rated high; fastmcp 4.0.0 to 4.2.8 were affected, 0.9.3 locked 4.1.3).**
@@ -87,8 +106,9 @@
   `update_set_sys_id` the server refuses as malformed is left out of the line instead of logged
   as sent, and a refused `servicenow://schema/…` read is logged as
   `servicenow://schema/{table_name}`. So the line of a call denied for a
-  malformed table name or id no longer shows that value. `limit` is logged as the number the tool uses (`"20"` and `20.0` as `20`),
-  or left out; it used to be logged as sent, at any length. A refused `query` is still logged in
+  malformed table name or id no longer shows that value. `limit` is logged as the number the tool
+  uses (`"20"` and `20.0` as `20`), or left out; it used to be logged as sent, at any length. A
+  refused `query` is still logged in
   its own field, masked and cut like any other.
 - **An answer of the wrong shape is named by its type, not shown.** A Table API answer whose
   `result` was not the object or list a tool expects (a string, a number, a list for one
