@@ -281,7 +281,11 @@ class AuditMiddleware(Middleware):
         record["table"] = (
             table if isinstance(table, str) and IDENTIFIER_RE.match(table) else None
         )
-        sys_id = arguments.get("sys_id") or arguments.get("update_set_sys_id")
+        sys_id = (
+            arguments.get("sys_id")
+            or arguments.get("update_set_sys_id")
+            or arguments.get("update_set_id")
+        )
         # Only a well-formed one: a refused value is the client's text.
         record["sys_id"] = (
             sys_id if isinstance(sys_id, str) and IDENTIFIER_RE.match(sys_id) else None

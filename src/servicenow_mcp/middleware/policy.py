@@ -74,6 +74,7 @@ FIXED_TABLES: Dict[str, str] = {
 IDENTIFIER_ARGS = (
     "sys_id",
     "update_set_sys_id",
+    "update_set_id",  # also accepted for update_set_sys_id
     "requested_for",
     "relation_type",
     "field_name",

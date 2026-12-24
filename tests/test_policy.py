@@ -206,6 +206,28 @@ class TestIdentifiers:
         await _call("list_update_sets", {"state": "in progress"})
         mock.assert_called_once()
 
+    @pytest.mark.asyncio
+    async def test_update_set_id_is_accepted_and_checked(self, monkeypatch) -> None:
+        """Agents guess this name while their client has not loaded the schema."""
+        from servicenow_mcp.tools import update_set_tools
+
+        mock = Mock(return_value=sn_response({"result": []}))
+        monkeypatch.setattr(update_set_tools, "make_sn_request", mock)
+        init_test_services()
+        good = "a" * 32
+        for args in (
+            {"update_set_id": "a^ORb"},
+            {"update_set_sys_id": good, "update_set_id": "a^ORb"},
+            {"update_set_sys_id": "a^ORb", "update_set_id": good},
+        ):
+            with pytest.raises(ToolError, match="Invalid update_set"):
+                await _call("list_update_set_changes", args)
+        mock.assert_not_called()
+        for name in ("update_set_id", "update_set_sys_id"):
+            await _call("list_update_set_changes", {name: good})
+            params = mock.call_args.kwargs["params"]
+            assert params["sysparm_query"].startswith(f"update_set={good}^")
+
 
 class TestQueryPolicy:
     @pytest.mark.asyncio

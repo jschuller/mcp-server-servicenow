@@ -6,7 +6,7 @@ Provides management of update sets for tracking customizations.
 import logging
 from typing import Annotated, Any, Dict, Optional
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from servicenow_mcp.server import mcp, get_config, make_sn_request
 from servicenow_mcp.tools import annotations
@@ -168,7 +168,12 @@ def set_current_update_set(
 @mcp.tool(tags={"read", "updateset"}, annotations=annotations.READ)
 def list_update_set_changes(
     update_set_sys_id: Annotated[
-        str, Field(description="The sys_id of the update set")
+        str,
+        Field(
+            description="The sys_id of the update set",
+            # The name agents guess when their client has not loaded the schema yet.
+            validation_alias=AliasChoices("update_set_sys_id", "update_set_id"),
+        ),
     ],
     limit: Annotated[
         int, Field(ge=1, le=500, description="Maximum number of changes to return")
