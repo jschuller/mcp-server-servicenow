@@ -11,7 +11,7 @@ from fastmcp.exceptions import ToolError
 
 from servicenow_mcp.middleware import audit
 from servicenow_mcp.server import mcp
-from servicenow_mcp.tools import table_tools
+from servicenow_mcp.tools import catalog_tools, table_tools
 from tests.conftest import init_test_services, sn_response
 
 
@@ -39,6 +39,7 @@ def sn_mock(monkeypatch) -> Mock:
         return_value=sn_response({"result": [{"sys_id": "1", "number": "INC1"}]})
     )
     monkeypatch.setattr(table_tools, "make_sn_request", mock)
+    monkeypatch.setattr(catalog_tools, "make_sn_request", mock)
     return mock
 
 
@@ -61,8 +62,16 @@ async def test_ok_line_has_keys_not_values(
             "create_record",
             {"table_name": "incident", "data": {"short_description": "SECRET-VALUE"}},
         )
-    assert [line["outcome"] for line in captured.lines] == ["ok", "ok"]
-    first, second = captured.lines
+        # Refused for its answers, and still logged by their names only.
+        with pytest.raises(ToolError):
+            await client.call_tool(
+                "order_catalog_item",
+                {"sys_id": "1", "variables": {"pin": "SECRET-ANSWER"}},
+            )
+    assert [line["outcome"] for line in captured.lines] == ["ok", "ok", "error"]
+    first, second, order = captured.lines
+    assert order["data_keys"] == ["pin"]
+    assert "SECRET-ANSWER" not in json.dumps(order)
     assert first["event"] == "tool_call" and first["name"] == "list_records"
     assert first["table"] == "incident" and first["limit"] == 5
     assert first["user"] == "admin" and first["auth_mode"] == "service-account"

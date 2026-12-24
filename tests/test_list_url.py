@@ -19,7 +19,7 @@ The sys_ids below are made up.
 
 from types import SimpleNamespace
 from unittest.mock import Mock
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import pytest
 
@@ -33,9 +33,10 @@ GROUP = "fedcba9876543210fedcba9876543210"
 
 def _query_of(url: str) -> str:
     """The sysparm_query a browser sends for this link."""
-    parsed = urlparse(url)
     assert " " not in url and "^" not in url and '"' not in url
-    return parse_qs(parsed.query, keep_blank_values=True)["sysparm_query"][0]
+    # The page and its query are one encoded path segment of the outer page.
+    page = urlparse(unquote(urlparse(url).path.rsplit("/", 1)[1]))
+    return parse_qs(page.query, keep_blank_values=True)["sysparm_query"][0]
 
 
 @pytest.mark.parametrize(
@@ -61,7 +62,8 @@ def _query_of(url: str) -> str:
 def test_list_url_round_trips_the_query(query: str) -> None:
     url = list_url("https://test.service-now.com/api/now", "incident", query)
     assert url.startswith(
-        "https://test.service-now.com/incident_list.do?sysparm_query="
+        "https://test.service-now.com/now/nav/ui/classic/params/target/"
+        "incident_list.do%3Fsysparm_query%3D"
     )
     assert _query_of(url) == query
 
@@ -78,7 +80,10 @@ def test_list_url_keeps_underscores_before_isempty() -> None:
 
 def test_list_url_encodes_the_table_name() -> None:
     url = list_url("https://test.service-now.com/api/now", "../x?y", "a=1")
-    assert url.startswith("https://test.service-now.com/..%2Fx%3Fy_list.do?")
+    assert url.startswith(
+        "https://test.service-now.com/now/nav/ui/classic/params/target/"
+        "..%252Fx%253Fy_list.do%3F"
+    )
 
 
 @pytest.mark.parametrize(

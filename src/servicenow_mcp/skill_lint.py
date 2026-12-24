@@ -352,6 +352,7 @@ async def registered_tools() -> List[Any]:
     """This server's tools, read offline (no instance, no configuration)."""
     from servicenow_mcp.server import mcp
     from servicenow_mcp.tools import (  # noqa: F401 — registers the tools
+        catalog_tools,
         cmdb_tools,
         system_tools,
         table_tools,

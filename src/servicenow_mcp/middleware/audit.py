@@ -288,7 +288,8 @@ class AuditMiddleware(Middleware):
         )
         query = arguments.get("query")
         record["query"] = redact_query(query) if isinstance(query, str) else None
-        data = arguments.get("data")
+        # A record's fields, or the answers of a catalog order.
+        data = arguments.get("data", arguments.get("variables"))
         record["data_keys"] = sorted(data) if isinstance(data, dict) else None
         record["limit"] = _logged_limit(arguments.get("limit"))
         record["tags"] = await _tool_tags(name)

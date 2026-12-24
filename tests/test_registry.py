@@ -57,6 +57,7 @@ def _init_services():
 
     # Import tool modules to trigger registration
     import servicenow_mcp.tools.table_tools  # noqa: F401
+    import servicenow_mcp.tools.catalog_tools  # noqa: F401
     import servicenow_mcp.tools.cmdb_tools  # noqa: F401
     import servicenow_mcp.tools.system_tools  # noqa: F401
     import servicenow_mcp.tools.update_set_tools  # noqa: F401
