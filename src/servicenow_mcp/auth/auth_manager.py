@@ -162,15 +162,13 @@ class AuthManager:
 
         hint = ""
         if 300 <= response.status_code < 400:
-            setting = (
-                "SERVICENOW_TOKEN_URL"
-                if oauth_config.token_url
-                else "SERVICENOW_INSTANCE_URL"
-            )
-            hint = (
-                f" (a redirect, which this server does not follow: set {setting} "
-                "to the instance's own https address)"
-            )
+            # The CLI fills in the default token URL, so compare instead of
+            # testing for one.
+            if token_url == f"{self.instance_url}/oauth_token.do":
+                fix = "SERVICENOW_INSTANCE_URL to the instance's own https address"
+            else:
+                fix = "SERVICENOW_TOKEN_URL to the token endpoint's own https address"
+            hint = f" (a redirect, which this server does not follow: set {fix})"
         elif oauth_config.grant_type == "client_credentials":
             hint = (
                 " (client credentials need the instance property "

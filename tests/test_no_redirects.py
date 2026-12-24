@@ -3,6 +3,7 @@
 import pytest
 import requests
 
+from servicenow_mcp import cli
 from servicenow_mcp.auth.auth_manager import AuthError, AuthManager
 from servicenow_mcp.doctor import run_doctor
 from servicenow_mcp.utils.config import (
@@ -83,6 +84,22 @@ def test_a_redirected_token_url_is_the_setting_named(redirecting) -> None:
     )
     with pytest.raises(AuthError, match="set SERVICENOW_TOKEN_URL"):
         AuthManager(AuthConfig(type=AuthType.OAUTH, oauth=oauth), HERE).get_headers()
+
+
+def test_a_redirected_default_token_url_names_the_instance_url(
+    redirecting, monkeypatch, capsys
+) -> None:
+    """Through the CLI, which fills in the token URL when none is set."""
+    monkeypatch.setattr("servicenow_mcp.cli.load_dotenv", lambda *a, **k: None)
+    monkeypatch.delenv("SERVICENOW_TOKEN_URL", raising=False)
+    argv = ["x", "--check", "--instance-url", "http://inst.example"]
+    argv += ["--auth-type", "oauth", "--client-id", "c", "--client-secret", "dummy"]
+    monkeypatch.setattr("sys.argv", argv)
+    with pytest.raises(SystemExit) as stopped:
+        cli.main()
+    out = capsys.readouterr().out
+    assert stopped.value.code == 1
+    assert "set SERVICENOW_INSTANCE_URL" in out and "SERVICENOW_TOKEN_URL" not in out
 
 
 @pytest.mark.parametrize("auth", [API_KEY, OAUTH], ids=["api_key", "oauth"])
