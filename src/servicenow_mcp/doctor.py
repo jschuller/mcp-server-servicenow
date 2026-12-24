@@ -11,8 +11,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
 
+from servicenow_mcp.auth.auth_manager import AuthError
 from servicenow_mcp.utils.config import AuthType, ServerConfig
 from servicenow_mcp.utils.http import (
+    ServiceNowAPIError,
     build_url,
     error_text,
     local_error_detail,
@@ -25,6 +27,10 @@ OK, WARN, FAIL, INFO = "ok", "warn", "FAIL", "info"
 # A base-platform table that itil and snc_read_only identities can both read, so the
 # Table, record, schema and Stats probes work without any application plugin.
 PROBE_TABLE = "sys_user_group"
+
+# Longer than any message http.py writes: hint, URL, two parts of ServiceNow's
+# error (300 characters each) and the diagnostic headers.
+LINE_MAX = 1500
 
 # Prefixes of http.py's messages for a request that never reached a working
 # ServiceNow API (DNS, TLS, refused connection, timeout, a hibernating PDI).
@@ -51,15 +57,19 @@ class Check:
 
 
 def _first_line(exc: BaseException) -> str:
-    # error_text(): a library's own text can quote a response or a header.
-    text = error_text(exc).strip().splitlines()
+    # This server's own request errors are shown whole: they were made safe when
+    # they were written, and end with the URL, ServiceNow's words and the headers.
+    # Anything else goes through error_text(): a library's own text can quote a
+    # response or a header.
+    own = isinstance(exc, (ServiceNowAPIError, AuthError))
+    text = (str(exc) if own else error_text(exc)).strip().splitlines()
     line = text[0] if text else type(exc).__name__
-    if len(line) <= 300:
+    if len(line) <= LINE_MAX:
         return line
     # At a word boundary when there is one near the end, and say that it was cut.
-    cut = line[:300]
+    cut = line[:LINE_MAX]
     head = cut.rsplit(" ", 1)[0]
-    return (head if len(head) >= 200 else cut) + " …"
+    return (head if len(head) >= LINE_MAX - 100 else cut) + " …"
 
 
 def _is_unreachable(exc: BaseException) -> bool:

@@ -94,6 +94,14 @@ def schema_uri_table(uri: str) -> Optional[str]:
     return unquote(re.split(r"[?#]", uri[len(SCHEMA_URI_PREFIX) :], maxsplit=1)[0])
 
 
+def loggable_uri(uri: str) -> str:
+    """A resource URI as a log line may show it: no query string, no refused text."""
+    table = schema_uri_table(uri)
+    if table is None:
+        return re.split(r"[?#]", uri, maxsplit=1)[0]
+    return SCHEMA_URI_PREFIX + (table if IDENTIFIER_RE.match(table) else "{table_name}")
+
+
 def _current_config() -> Optional[ServerConfig]:
     # Imported lazily: server.py registers this middleware at import time.
     try:

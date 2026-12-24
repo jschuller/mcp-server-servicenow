@@ -22,6 +22,7 @@ from typing import Any
 
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 
+from servicenow_mcp.middleware.policy import loggable_uri
 from servicenow_mcp.utils.http import ServiceNowAPIError
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,11 @@ LOG_PREFIX = "ServiceNow API error: "
 MESSAGE_MAX_CHARS = 300
 
 
-def _warn(event: str, name: str, exc: ServiceNowAPIError) -> None:
+def log_api_error(event: str, name: str, exc: ServiceNowAPIError) -> None:
+    """Write the WARNING line for one failure.
+
+    For a caller that handles the error itself, so the middleware never sees it.
+    """
     record: dict[str, Any] = {"event": event, "name": name}
     # The hint is fixed text the client already has; the log line stays short.
     record.update({k: v for k, v in exc.details.items() if k != "hint"})
@@ -51,7 +56,7 @@ class ApiErrorMiddleware(Middleware):
         try:
             return await call_next(context)
         except ServiceNowAPIError as exc:
-            _warn("tool_call", context.message.name, exc)
+            log_api_error("tool_call", context.message.name, exc)
             raise
 
     async def on_read_resource(
@@ -60,5 +65,5 @@ class ApiErrorMiddleware(Middleware):
         try:
             return await call_next(context)
         except ServiceNowAPIError as exc:
-            _warn("resource_read", str(context.message.uri), exc)
+            log_api_error("resource_read", loggable_uri(str(context.message.uri)), exc)
             raise
