@@ -33,7 +33,8 @@ PROBE_TABLE = "sys_user_group"
 LINE_MAX = 1500
 
 # Prefixes of http.py's messages for a request that never reached a working
-# ServiceNow API (DNS, TLS, refused connection, timeout, a hibernating PDI).
+# ServiceNow API (DNS, TLS, refused connection, timeout, a hibernating PDI, a
+# redirect).
 _UNREACHABLE = (
     "Cannot resolve",
     "TLS certificate",
@@ -41,6 +42,8 @@ _UNREACHABLE = (
     "Retry after token refresh failed",
     "Got HTML",
     "Empty response",
+    "answered with a redirect",
+    "a redirect, which this server does not follow",
 )
 
 

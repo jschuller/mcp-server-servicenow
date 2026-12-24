@@ -162,9 +162,14 @@ class AuthManager:
 
         hint = ""
         if 300 <= response.status_code < 400:
+            setting = (
+                "SERVICENOW_TOKEN_URL"
+                if oauth_config.token_url
+                else "SERVICENOW_INSTANCE_URL"
+            )
             hint = (
-                " (a redirect, which this server does not follow: set "
-                "SERVICENOW_INSTANCE_URL to the instance's own https address)"
+                f" (a redirect, which this server does not follow: set {setting} "
+                "to the instance's own https address)"
             )
         elif oauth_config.grant_type == "client_credentials":
             hint = (

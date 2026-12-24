@@ -4,6 +4,7 @@ import pytest
 import requests
 
 from servicenow_mcp.auth.auth_manager import AuthError, AuthManager
+from servicenow_mcp.doctor import run_doctor
 from servicenow_mcp.utils.config import (
     ApiKeyConfig,
     AuthConfig,
@@ -12,6 +13,7 @@ from servicenow_mcp.utils.config import (
     OAuthConfig,
 )
 from servicenow_mcp.utils.http import ServiceNowAPIError, api_request
+from tests.conftest import make_server_config
 
 HERE = "https://inst.example"
 API_KEY = AuthConfig(type=AuthType.API_KEY, api_key=ApiKeyConfig(api_key="dummy-key"))
@@ -71,7 +73,24 @@ def test_a_token_request_is_not_redirected(redirecting, status) -> None:
     with pytest.raises(AuthError, match="redirect") as caught:
         AuthManager(OAUTH, HERE).get_headers()
     assert asked == [f"{HERE}/oauth_token.do"]
+    assert "set SERVICENOW_INSTANCE_URL" in str(caught.value)
     assert "dummy-secret" not in str(caught.value)
+
+
+def test_a_redirected_token_url_is_the_setting_named(redirecting) -> None:
+    oauth = OAuthConfig(
+        client_id="c", client_secret="dummy-secret", token_url="http://t.example/tok"
+    )
+    with pytest.raises(AuthError, match="set SERVICENOW_TOKEN_URL"):
+        AuthManager(AuthConfig(type=AuthType.OAUTH, oauth=oauth), HERE).get_headers()
+
+
+@pytest.mark.parametrize("auth", [API_KEY, OAUTH], ids=["api_key", "oauth"])
+def test_check_reports_a_redirect_as_not_reached(redirecting, capsys, auth) -> None:
+    """No credential was judged, so --check must not call it an auth failure."""
+    assert run_doctor(make_server_config(instance_url=HERE, auth=auth)) == 1
+    out = capsys.readouterr().out
+    assert "FAIL reach" in out and "FAIL auth" not in out
 
 
 def test_a_refresh_is_not_redirected(redirecting) -> None:
