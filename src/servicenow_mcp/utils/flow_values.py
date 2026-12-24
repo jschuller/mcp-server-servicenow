@@ -15,7 +15,7 @@ from __future__ import annotations
 import base64
 import json
 import zlib
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 FLOW_INPUT_FIELDS: Dict[str, str] = {
     "sys_hub_trigger_instance_v2": "trigger_inputs",
@@ -31,8 +31,11 @@ NOTE = (
 )
 
 _GZIP_BASE64 = "H4sI"  # how a base64 gzip stream starts
-# A few kilobytes can expand to gigabytes. Real values seen: up to 14 kB.
-_MAX_DECODED = 1_000_000
+# A few kilobytes can expand to gigabytes. Real values seen: up to 30 kB, and
+# 0.8 MB on a page of 200. One value stays under half of the response limit,
+# which counts a result's text and its structured copy.
+_MAX_DECODED = 200_000
+_MAX_PER_CALL = 5_000_000
 _MAX_DEPTH = 40
 
 # On every input: its definition and the choices it offers (most of the size),
@@ -54,57 +57,75 @@ def _is_empty(value: Any) -> bool:
     return value is None or value is False or value in ("", [], {})
 
 
-def _compact(value: Any, depth: int = 0) -> Any:
+def _compact(value: Any, depth: int = 0, *, whole: bool = False) -> Any:
+    """``value`` without definitions and empty settings; all of it if ``whole``."""
     if depth > _MAX_DEPTH:
         raise ValueError("nested too deeply")
     if isinstance(value, list):
-        return [_compact(item, depth + 1) for item in value]
+        return [_compact(item, depth + 1, whole=whole) for item in value]
     if not isinstance(value, dict):
         return value
     kept: Dict[str, Any] = {}
     for key, item in value.items():
-        if key in _LEFT_OUT:
+        if key in _LEFT_OUT and not whole:
             continue
-        small = _compact(item, depth + 1)
+        # What was entered is kept as it is, an object with a false in it too.
+        entered = whole or key == "value"
+        small = _compact(item, depth + 1, whole=entered)
         # An input without a "value" is one that was left empty, so a stored
         # false is kept there; elsewhere false is a flag that is off.
-        if not _is_empty(small) or (key == "value" and small is False):
+        if whole or not _is_empty(small) or (entered and small is False):
             kept[key] = small
-    if kept.get("displayValue") == kept.get("value"):
+    if not whole and kept.get("displayValue") == kept.get("value"):
         kept.pop("displayValue", None)
     return kept
 
 
-def _decode(text: Any) -> Any:
-    """The compact inputs in one stored value, or None when it isn't one."""
+def _decode(text: Any, budget: int) -> Tuple[Any, int]:
+    """The compact inputs in one stored value, or None, and the bytes it took."""
     if not isinstance(text, str) or not text.lstrip().startswith(_GZIP_BASE64):
-        return None
+        return None, 0
     # Flows installed from XML keep its line breaks and indentation.
     text = "".join(text.split())
+    size = 0
     try:
         stream = zlib.decompressobj(wbits=31)  # 31: a gzip header and checksum
-        raw = stream.decompress(base64.b64decode(text, validate=True), _MAX_DECODED)
-        if not stream.eof:  # cut off, or larger than the limit
-            return None
+        most = min(_MAX_DECODED, budget)
+        raw = stream.decompress(base64.b64decode(text, validate=True), most)
+        size = len(raw)
+        # Cut off, larger than the limit, or followed by something else.
+        if not stream.eof or stream.unused_data:
+            return None, size
         decoded = json.loads(raw)
-        return _compact(decoded) if isinstance(decoded, (dict, list)) else None
+        if not isinstance(decoded, (dict, list)):
+            return None, size
+        compact = _compact(decoded)
+        # json.loads takes half an emoji and NaN; a tool result can't hold them.
+        json.dumps(compact, allow_nan=False, ensure_ascii=False).encode()
+        return compact, size
     except (ValueError, zlib.error, RecursionError):
-        return None
+        return None, size
 
 
 def decode_flow_inputs(table_name: str, records: List[Any]) -> None:
     """Replace the compressed inputs in ``records`` with ``{decoded, note}``.
 
-    In place. A value that isn't compressed JSON stays as it came. With
+    In place. A value that isn't compressed JSON, or is past a size limit,
+    stays as it came. With
     display_value="all" a field is ``{display_value, value}``, both compressed.
     """
     field = FLOW_INPUT_FIELDS.get(table_name)
     if not field:
         return
+    budget = _MAX_PER_CALL
     for row in records:
+        if budget <= 0:
+            return  # max_length=0 would mean no limit
         if not isinstance(row, dict):
             continue
         stored = row.get(field)
-        decoded = _decode(stored.get("value") if isinstance(stored, dict) else stored)
+        text = stored.get("value") if isinstance(stored, dict) else stored
+        decoded, size = _decode(text, budget)
+        budget -= size
         if decoded is not None:
             row[field] = {"decoded": decoded, "note": NOTE}

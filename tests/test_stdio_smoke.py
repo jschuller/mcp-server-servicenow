@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from fastmcp.exceptions import ToolError
@@ -44,7 +45,9 @@ class Orders:
     """The server as the order checks see it: two items, and a flow per order.
 
     A flow is QUEUED on the first look and WAITING after it; a rejection ends
-    it. Deleting the request alone leaves it waiting, as ServiceNow does.
+    it. Deleting the request alone leaves it waiting, as ServiceNow does. The
+    adapter costs nothing, so its request's flow is done at once and a second
+    flow waits on the item.
     """
 
     ITEMS = {"Apple iPhone 13": "phone", "USB-C power adapter": "adapter"}
@@ -113,8 +116,14 @@ class Orders:
             "quantity": str(quantity),
             "kept": kept,
         }
-        if self.bug != "no flow":
-            self.flows[key] = "QUEUED"
+        if self.bug == "flow fails":
+            self.flows[key] = "ERROR"
+        elif self.bug != "no flow":
+            self.flows[key] = "QUEUED" if sys_id == "phone" else "COMPLETE"
+            if sys_id == "adapter":
+                self.flows[f"item-{key}"] = "QUEUED"
+        if self.bug == "answer is lost":
+            raise ToolError("Request timed out | Hint: may have been placed")
         return {"request_number": key.upper(), "request_sys_id": key}
 
     def list_records(
@@ -155,30 +164,45 @@ class Orders:
         ]
 
     def _sys_flow_context(self, query: str) -> list[dict[str, Any]]:
+        sources = re.search(r"source_record(?:=|IN)([^^]+)", query)[1].split(",")
         states = re.search(r"stateIN(.+)", query)
+        assert states or query.endswith("^state!=ERROR")
         found = [
             {"sys_id": f"flow-{key}", "name": "flow", "state": state}
             for key, state in self.flows.items()
-            if key in query and (not states or state in states[1].split(","))
+            if key in sources
+            and (state in states[1].split(",") if states else state != "ERROR")
         ]
         for key, state in self.flows.items():
             if state == "QUEUED":
                 self.flows[key] = "WAITING"
         return found
 
+    def _of(self, request: str) -> list[str]:
+        return [key for key in self.flows if key in (request, f"item-{request}")]
+
+    def _running(self, request: str) -> str:
+        live = {self.flows[key] for key in self._of(request)} - {"COMPLETE"}
+        return ",".join(sorted(live)) or "no flow"
+
     def update_record(
         self, table_name: str, sys_id: str, data: dict[str, Any]
     ) -> dict[str, Any]:
         assert (table_name, data) == ("sc_request", {"approval": "rejected"})
-        self.log.append(f"reject while {self.flows.get(sys_id, 'no flow')}")
-        if self.bug == "rejection fails":
+        self.log.append(f"reject while {self._running(sys_id)}")
+        first = self.log.count(self.log[-1]) == 1
+        if self.bug == "rejection fails" or (
+            self.bug == "first rejection fails" and first
+        ):
             raise ToolError("Request timed out")
-        if self.bug != "flow never ends" and sys_id in self.flows:
-            self.flows[sys_id] = "CANCELLED"
+        if self.bug != "flow never ends":
+            for key in self._of(sys_id):
+                if self.flows[key] in ("QUEUED", "WAITING"):
+                    self.flows[key] = "CANCELLED"
         return {}
 
     def delete_record(self, table_name: str, sys_id: str) -> dict[str, Any]:
-        self.log.append(f"delete while {self.flows.get(sys_id, 'no flow')}")
+        self.log.append(f"delete while {self._running(sys_id)}")
         del self.requests[sys_id]
         return {}
 
@@ -218,6 +242,13 @@ async def test_each_order_is_rejected_once_its_flow_waits_then_deleted(
                 "order refused: a missing answer",
                 "order refused: an unknown question",
                 "order refused: an unknown choice",
+            ],
+        ),
+        (
+            "flow fails",
+            [
+                "order Apple iPhone 13: its flow started",
+                "order USB-C power adapter: its flow started",
             ],
         ),
         (
@@ -268,3 +299,33 @@ async def test_without_the_demo_items_nothing_is_ordered(
     server, results = await run_orders(smoke, monkeypatch)
     assert results == [False]
     assert server.log == []
+
+
+async def test_a_rejection_that_fails_once_is_sent_again(
+    smoke: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server, results = await run_orders(smoke, monkeypatch, "first rejection fails")
+    assert all(results)
+    assert "WAITING" not in server.flows.values()
+
+
+async def test_an_order_whose_answer_is_lost_is_named(
+    smoke: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(ToolError, match="timed out"):
+        await run_orders(smoke, monkeypatch, "answer is lost")
+    out = capsys.readouterr().out
+    assert "FAIL orders: no request left behind" in out
+    assert "INFO requests NOT cleaned up: look by hand  [req0]" in out
+
+
+async def test_a_wrongly_accepted_order_that_stays_is_named(
+    smoke: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(Orders, "update_record", Mock(side_effect=ToolError("no")))
+    await run_orders(smoke, monkeypatch, "takes anything")
+    assert capsys.readouterr().out.count("NOT cleaned up") == 5

@@ -48,15 +48,16 @@ the schema template, no `skill://`, the read tools, and instructions that name n
 environment variables, never a `.env` file, and replaces the instance and credential values in what it prints.
 
 Use `--profile readonly` for the three read tiers and `--profile write --expect-tools 22` for the writer. The write
-profile deletes what it creates, even after a failed step; afterwards, check that no incident whose short description
-contains `stdio smoke (safe to delete)` is left.
+profile deletes what it creates, also after a failed step. When it can't, it names the record in a line with `NOT
+deleted` or `NOT cleaned up`. Afterwards, check that no incident whose short description contains `stdio smoke (safe to
+delete)` is left.
 
 The write profile also places two real orders, "Apple iPhone 13" and "USB-C power adapter" from the platform's demo
 catalog, so run it only on an instance where a real order harms nothing, and with the demo data installed (without the
 two items the first `order` line is a FAIL). It checks what a mocked test can't: that ServiceNow stored the answers
 and the defaults, that the order is for the other user, and that its flow started. It then rejects each request, which
-ends the flow, and deletes it. Deleting a request without rejecting it first leaves its flow waiting for ever. If a
-line says `NOT cleaned up`, delete the request in `sc_request` and cancel its flow in `sys_flow_context` by hand.
+ends the flow, and deletes it. Deleting a request without rejecting it first leaves its flow waiting for ever. For a
+request that is named as `NOT cleaned up`, delete it in `sc_request` and cancel its flow in `sys_flow_context` by hand.
 
 ## What "0 rows" means
 

@@ -222,6 +222,17 @@ def test_403_on_an_access_rule_write_names_the_elevated_role(
     assert ("security_admin" in hint) is elevate
 
 
+def test_403_text_comes_from_the_request_that_was_refused() -> None:
+    url = "https://x.example/api/now/table/sys_security_acl"
+    for method, elevate in (("POST", True), ("GET", False)):
+        with (
+            patch(REQUEST, return_value=response(403, NOT_AUTHORIZED)),
+            pytest.raises(ServiceNowAPIError) as caught,
+        ):
+            api_request(method, url, manager("basic"))
+        assert ("security_admin" in str(caught.value)) is elevate
+
+
 def test_401_basic_text_local_and_remote() -> None:
     local, remote = call_both(lambda: response(401, NOT_AUTHENTICATED))
     head = (
