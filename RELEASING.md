@@ -99,8 +99,9 @@ the release (see Failure modes).
    [docs/testing.md](docs/testing.md), each with its `--expect-tools` count:
    `--profile readonly` for the `snc_read_only` client-credentials tier (22)
    and the `admin` + `snc_read_only` tier (14), and `--profile write
-   --expect-tools 22` for the `admin` writer, which must leave no scratch
-   incident behind. For the OAuth tiers set `SERVICENOW_AUTH_TYPE=oauth`,
+   --expect-tools 22` for the `admin` writer, which places two real Service
+   Catalog orders and must leave no scratch incident, order or waiting flow
+   behind. For the OAuth tiers set `SERVICENOW_AUTH_TYPE=oauth`,
    `SERVICENOW_CLIENT_ID`, the secret from the store, and
    `SERVICENOW_USERNAME=` and `SERVICENOW_PASSWORD=` blank so a local `.env`
    can't turn it into the password grant. Run `--check` with one OAuth tier,
