@@ -1,0 +1,84 @@
+"""No request that carries a credential follows a redirect to another host."""
+
+import pytest
+import requests
+
+from servicenow_mcp.auth.auth_manager import AuthError, AuthManager
+from servicenow_mcp.utils.config import (
+    ApiKeyConfig,
+    AuthConfig,
+    AuthType,
+    BasicAuthConfig,
+    OAuthConfig,
+)
+from servicenow_mcp.utils.http import ServiceNowAPIError, api_request
+
+HERE = "https://inst.example"
+API_KEY = AuthConfig(type=AuthType.API_KEY, api_key=ApiKeyConfig(api_key="dummy-key"))
+BASIC = AuthConfig(
+    type=AuthType.BASIC, basic=BasicAuthConfig(username="u", password="dummy")
+)
+OAUTH = AuthConfig(
+    type=AuthType.OAUTH, oauth=OAuthConfig(client_id="c", client_secret="dummy-secret")
+)
+
+
+@pytest.fixture
+def redirecting(monkeypatch):
+    """Every request is answered with a redirect; returns the URLs that were asked."""
+    asked: list[str] = []
+    state = {"status": 302, "to": "http://other.test/x"}
+
+    def send(self, request, **kwargs):
+        asked.append(request.url)
+        response = requests.Response()
+        # A followed redirect ends here, so a regression fails instead of looping.
+        response.status_code = 200 if len(asked) > 1 else state["status"]
+        response.headers["Location"] = state["to"]
+        response._content = b"{}"
+        response.url, response.request = request.url, request
+        return response
+
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    return asked, state
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+@pytest.mark.parametrize("auth", [API_KEY, BASIC], ids=["api_key", "basic"])
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_a_redirect_is_an_error_not_a_second_request(
+    redirecting, status, auth, method
+) -> None:
+    asked, state = redirecting
+    state["status"] = status
+    with pytest.raises(ServiceNowAPIError, match="redirect") as caught:
+        api_request(
+            method,
+            f"{HERE}/api/now/table/incident",
+            auth_manager=AuthManager(auth, HERE),
+            json_data={"a": "b"} if method == "POST" else None,
+        )
+    assert len(asked) == 1 and asked[0].startswith(HERE)
+    assert caught.value.status == status
+    assert "SERVICENOW_INSTANCE_URL" in str(caught.value)
+    assert "other.test" not in str(caught.value)
+
+
+@pytest.mark.parametrize("status", [302, 307, 308])
+def test_a_token_request_is_not_redirected(redirecting, status) -> None:
+    asked, state = redirecting
+    state["status"] = status
+    with pytest.raises(AuthError, match="redirect") as caught:
+        AuthManager(OAUTH, HERE).get_headers()
+    assert asked == [f"{HERE}/oauth_token.do"]
+    assert "dummy-secret" not in str(caught.value)
+
+
+def test_a_refresh_is_not_redirected(redirecting) -> None:
+    asked, state = redirecting
+    state["status"] = 307
+    manager = AuthManager(OAUTH, HERE)
+    manager._refresh_token = "dummy-refresh"
+    with pytest.raises(Exception):
+        manager.refresh_token()
+    assert all(url.startswith(HERE) for url in asked)

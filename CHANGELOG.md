@@ -17,6 +17,11 @@
   origin** (an inspector page, a web app), base URL or not: add that page's origin to
   `FASTMCP_HTTP_ALLOWED_ORIGINS`. A server bound to `0.0.0.0`, as in the Docker image, is not
   checked.
+- **No request to ServiceNow follows a redirect.** `requests` removes the `Authorization` header
+  when a redirect names another host, but not the API key header (`x-sn-apikey`), and a 307 or 308
+  sent an OAuth token request's client secret on as well. A redirect is now an error that says to
+  correct the instance URL. **Breaking if `SERVICENOW_INSTANCE_URL` is an address that forwards**
+  (`http://`, or a vanity address): set it to the instance's own `https` address. 0.9.3 is affected.
 - **A `servicenow://schema/{table_name}` read can no longer skip the table-name check.** A URI
   with a `/` in its query string (`servicenow://schema/<text>?z=/`) got past it, so other query
   text, `javascript:` expressions included, reached the two dictionary queries behind the
