@@ -2,25 +2,10 @@
 
 ## [Unreleased]
 
-### Added
-- **The steps of a Flow Designer flow are readable.** Flow Designer stores the inputs of a flow's
-  trigger, actions, logic and subflows as compressed text, so a model could list the steps and not
-  say what they do. `list_records` and `get_record` now return them as `{"decoded": …, "note": …}`
-  for `sys_hub_trigger_instance_v2.trigger_inputs`, `sys_hub_action_instance_v2.values`,
-  `sys_hub_flow_logic_instance_v2.values` and `sys_hub_sub_flow_instance_v2.subflow_inputs`. The
-  view leaves out each input's definition and empty settings, and it is read-only: change a flow in
-  Flow Designer. A value that can't be decoded, or that is over 1 MB decoded, stays as it was.
-  **If your code decodes these fields itself**, it now gets an object instead of the text.
-
-### Changed
-- **A 403 on a write to an access rule says what is missing.** Creating, changing or deleting
-  `sys_security_acl` or `sys_security_acl_role` needs a session elevated to `security_admin`, so an
-  admin is refused too. The error says so, and that this server does not elevate.
-
 ## [0.9.4] - 2026-12-24
 
 Service Catalog orders, safer errors and requests, compact table schemas with field search and
-choice values, and skills that clients can discover.
+choice values, readable Flow Designer steps, and skills that clients can discover.
 
 ### Upgrade notes
 Details are in the sections below. Check these before you upgrade:
@@ -34,6 +19,8 @@ Details are in the sections below. Check these before you upgrade:
 - **Your identity can write:** there is a new write tool, `order_catalog_item`, which places real
   orders. `--read-only` hides it like the others; an allowlist of tools in your client needs the two
   new names.
+- **Your code decodes Flow Designer inputs itself** (`values`, `trigger_inputs` or `subflow_inputs` of a
+  `sys_hub_*_instance_v2` record): they now arrive decoded, as an object.
 - **Your code parses `list_url`:** it now opens the list inside the instance's navigation, with the
   list page percent-encoded.
 - **Your code reads error text:** API failures are MCP tool errors (`isError: true`), without the
@@ -142,6 +129,13 @@ Details are in the sections below. Check these before you upgrade:
   query over 4,000 characters is logged as `<query of N characters, not logged>`.
 
 ### Added
+- **The steps of a Flow Designer flow are readable.** Flow Designer stores the inputs of a flow's
+  trigger, actions, logic and subflows as compressed text, so a model could list the steps and not
+  say what they do. `list_records` and `get_record` now return them as `{"decoded": …, "note": …}`
+  for `sys_hub_trigger_instance_v2.trigger_inputs`, `sys_hub_action_instance_v2.values`,
+  `sys_hub_flow_logic_instance_v2.values` and `sys_hub_sub_flow_instance_v2.subflow_inputs`. The
+  view leaves out each input's definition and empty settings, and it is read-only: change a flow in
+  Flow Designer. A value that can't be decoded, or that is over 1 MB decoded, stays as it was.
 - **`get_catalog_item` and `order_catalog_item`: place a Service Catalog order.** An order goes
   through the Service Catalog API's Order Now, so it gets its price and starts its approvals and
   fulfilment. Before, a model could only create `sc_request` and `sc_req_item` rows, which look
@@ -241,6 +235,9 @@ Details are in the sections below. Check these before you upgrade:
   2025-03-26, and that the tools, the resources and a tool call work on that session.
 
 ### Changed
+- **A 403 on a write to an access rule says what is missing.** Creating, changing or deleting
+  `sys_security_acl` or `sys_security_acl_role` needs a session elevated to `security_admin`, so an
+  admin is refused too. The error says so, and that this server does not elevate.
 - **`list_url` opens inside the instance's navigation** (`/now/nav/ui/classic/params/target/…`),
   the form its own menus use, with the list page percent-encoded as one path segment. **Changes
   what a client that parses `list_url` sees:** it was the bare page
