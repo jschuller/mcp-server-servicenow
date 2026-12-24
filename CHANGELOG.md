@@ -174,6 +174,12 @@
   2025-03-26, and that the tools, the resources and a tool call work on that session.
 
 ### Changed
+- **The sdist is built from an allowlist** (`only-include` in `pyproject.toml`) instead of an
+  exclude list, so a new file in the repository stays off PyPI unless it is named there. The
+  0.9.4 sdist holds the same files as before this change. `/verify` gains `dist-files`, which
+  builds the sdist and the wheel and compares their file lists with `scripts/dist-files.txt`,
+  and `private-names`, which searches the tree and the built files for names on a private list
+  kept outside the repository (SKIP without the list).
 - **The Claude Code plugin starts its server with `SERVICENOW_SKILLS=off`** (it was `on`)
   unless the shell that starts Claude Code sets the variable. Claude Code lists the skills a
   server serves as well as a plugin's own skills, so with the server's copy on, each of the four

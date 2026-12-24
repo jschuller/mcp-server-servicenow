@@ -25,6 +25,10 @@ mypy src/
    Or run every offline check at once, with the server started for real over stdio:
    `uv run --frozen --extra dev python scripts/verify.py` (`/verify` in Claude Code). It ends with
    one `VERIFY: PASS` or `VERIFY: FAIL` line; `--live` adds a live instance ([docs/testing.md](docs/testing.md)).
+   A file reaches the sdist only when `only-include` in `pyproject.toml` names it. When the built
+   files change on purpose, run `scripts/verify.py --write-dist-files` and commit
+   `scripts/dist-files.txt`. `private-names` needs the maintainer's private list and shows SKIP
+   without it.
 
 4. Open a pull request
 

@@ -77,6 +77,12 @@ the release (see Failure modes).
    The `server.json` check catches what the registry would reject on release
    day, such as a description over 100 characters.
 
+   Then run `/verify` (`uv run --frozen --extra dev python scripts/verify.py`) with the
+   maintainer's private name list in place: `private-names` must read PASS, not SKIP, and
+   `dist-files` must PASS. The sdist is an allowlist (`only-include` in `pyproject.toml`), so a new
+   file ships only when it is named there and in `scripts/dist-files.txt`; look at any change to
+   that list in review.
+
    The live checks read credentials from the environment only — start them
    under a secret-store launcher, never from a file:
 

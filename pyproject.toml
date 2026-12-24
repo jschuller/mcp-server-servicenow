@@ -99,22 +99,28 @@ dev = [
 packages = ["src/servicenow_mcp"]
 
 [tool.hatch.build.targets.sdist]
-exclude = [
-    "tests/",
-    "docs/",
-    ".github/",
-    ".claude/",
-    ".claude-plugin/",
-    "dist/",
-    "evals/",
-    "examples/",
-    "CLAUDE.md",
-    "RELEASING.md",
-    "scripts/log_evals_to_mlflow.py",
-    "scripts/log_starshell_to_mlflow.py",
-    "actions/",
-    "*.png",
-    "uv.lock",
+# An allowlist: a file reaches the sdist (and PyPI) only when it is named here, so a new
+# maintainer file stays out unless someone adds it. /verify's dist-files check compares the
+# built sdist and wheel with scripts/dist-files.txt.
+only-include = [
+    "src/servicenow_mcp",
+    "scripts/contract.py",
+    "scripts/stdio_smoke.py",
+    "scripts/verify.py",
+    "CHANGELOG.md",
+    "CODE_OF_CONDUCT.md",
+    "CONTRIBUTING.md",
+    "EXTENDING.md",
+    "LICENSE",
+    "README.md",
+    "SECURITY.md",
+    "SUPPORT.md",
+    "TROUBLESHOOTING.md",
+    "Dockerfile",
+    ".dockerignore",
+    ".env.example",
+    ".mcp.json.example",
+    "server.json",
 ]
 
 [tool.ruff]
