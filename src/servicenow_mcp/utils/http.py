@@ -376,6 +376,30 @@ def build_url(base: str, *segments: str) -> str:
     return base + "".join("/" + quote(str(segment), safe="") for segment in segments)
 
 
+def instance_base(api_url: str) -> str:
+    """The instance's address, without the ``/api/now`` of the Table API."""
+    return api_url[: -len("/api/now")] if api_url.endswith("/api/now") else api_url
+
+
+def ui_url(api_url: str, page: str) -> str:
+    """The address of a classic ``page`` (``x_list.do?…``) inside the instance's
+    navigation, the form its own menus and "copy link" use.
+
+    The page is percent-encoded whole, as one path segment: left plain, its
+    query string would belong to the outer page, which ignores it.
+    """
+    return (
+        f"{instance_base(api_url)}/now/nav/ui/classic/params/target/"
+        f"{quote(page, safe='')}"
+    )
+
+
+def record_url(api_url: str, table_name: str, sys_id: str) -> str:
+    """The form of one record."""
+    page = f"{quote(table_name, safe='')}.do?sys_id={quote(sys_id, safe='')}"
+    return ui_url(api_url, page)
+
+
 _TABLE_RECORD_PATH = re.compile(r"/api/now/table/[^/?]+/[0-9a-f]{32}(?:$|\?)")
 
 

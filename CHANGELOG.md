@@ -102,6 +102,8 @@
   query over 4,000 characters is logged as `<query of N characters, not logged>`.
 
 ### Added
+- **A write says which fields were not saved.** `create_record`, `update_record`, `create_ci` and
+  `update_ci` return a `warning` naming fields you sent that the saved record doesn't carry.
 - **The skills are discoverable through the MCP skills extension (SEP-2640).** On a 2026-07-28
   connection the server declares `io.modelcontextprotocol/skills` and answers `skills/list` and
   `skills/get`: each of the four skills with its frontmatter as written (`name`, `description`,
@@ -189,6 +191,10 @@
   2025-03-26, and that the tools, the resources and a tool call work on that session.
 
 ### Changed
+- **`list_url` opens inside the instance's navigation** (`/now/nav/ui/classic/params/target/…`),
+  the form its own menus use, with the list page percent-encoded as one path segment. **Changes
+  what a client that parses `list_url` sees:** it was the bare page
+  (`/incident_list.do?sysparm_query=…`).
 - **The sdist is built from an allowlist** (`only-include` in `pyproject.toml`) instead of an
   exclude list, so a new file in the repository stays off PyPI unless it is named there. Compared
   with 0.9.3, the sdist no longer holds `RELEASING.md` and adds `scripts/contract.py` and

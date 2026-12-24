@@ -19,6 +19,7 @@ from servicenow_mcp.utils.http import (
     build_url,
     parse_json_response,
     result_rows,
+    ui_url,
 )
 from servicenow_mcp.utils.records import record_result, stats_result
 from servicenow_mcp.utils.user import has_role
@@ -198,10 +199,9 @@ def list_url(api_url: str, table_name: str, query: str) -> str:
     underscore turns ``assigned_toISEMPTY`` into a column that doesn't exist,
     which the list ignores).
     """
-    instance = api_url[: -len("/api/now")] if api_url.endswith("/api/now") else api_url
-    return (
-        f"{instance}/{quote(table_name, safe='')}_list.do"
-        f"?sysparm_query={quote(query, safe='')}"
+    return ui_url(
+        api_url,
+        f"{quote(table_name, safe='')}_list.do?sysparm_query={quote(query, safe='')}",
     )
 
 
@@ -648,6 +648,28 @@ def get_record(
     return record_result(parse_json_response(response, url))
 
 
+def saved_record(
+    table_name: str, data: Dict[str, Any], record: Dict[str, Any]
+) -> Dict[str, Any]:
+    """A write tool's result, with a warning for fields the answer doesn't carry.
+
+    The Table API ignores a field the table doesn't have and answers 200/201,
+    so without this a write that lost a value looks like one that kept it.
+    Field names are echoed, values never.
+    """
+    payload: Dict[str, Any] = {"sys_id": record.get("sys_id"), "record": record}
+    lost = [name for name in data if name not in record]
+    if record and lost:
+        payload["warning"] = (
+            f"Not in the saved record: {_shown(lost)}. ServiceNow ignores a field "
+            f"that {_echo(table_name)} doesn't have, without an error, and leaves "
+            "out one this identity can't read, so do not report "
+            + _plural(lost, "it", "them")
+            + " as saved. get_table_schema with search= finds a field's real name."
+        )
+    return payload
+
+
 @mcp.tool(tags={"write", "table"}, annotations=annotations.CREATE)
 def create_record(
     table_name: Annotated[str, Field(description="The ServiceNow table name")],
@@ -661,7 +683,7 @@ def create_record(
     url = build_url(config.api_url, "table", table_name)
     response = make_sn_request("POST", url, config.timeout, json_data=data)
     result = record_result(parse_json_response(response, url))
-    return {"sys_id": result.get("sys_id"), "record": result}
+    return saved_record(table_name, data, result)
 
 
 @mcp.tool(tags={"write", "table"}, annotations=annotations.UPDATE)
@@ -678,7 +700,7 @@ def update_record(
     url = build_url(config.api_url, "table", table_name, sys_id)
     response = make_sn_request("PATCH", url, config.timeout, json_data=data)
     result = record_result(parse_json_response(response, url))
-    return {"sys_id": result.get("sys_id"), "record": result}
+    return saved_record(table_name, data, result)
 
 
 @mcp.tool(tags={"write", "table"}, annotations=annotations.DELETE)
