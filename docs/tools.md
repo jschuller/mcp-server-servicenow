@@ -10,7 +10,7 @@ The list tools (`list_records`, `list_ci`, `get_ci_relationships`, `get_system_p
 | Tool | Description |
 |------|-------------|
 | `list_records` | List records from any table with filtering, field selection and pagination. Adds a `warning` when a requested field is missing from every row (it doesn't exist or an ACL hides it), and when `query=` filters on such a field or on a term that starts with an uppercase letter (a label like `Name`; columns are lowercase): the instance ignores those conditions, so the rows may be unfiltered (a dot-walk can also be missing because only the referenced records are unreadable). The fields in `query=` are checked without adding them to the returned rows; a dot-walk in `query=` is checked whole only when `fields=` is given, and at most 50 query fields are checked. Such terms are counted, never quoted, and a term the server can't parse, or a misspelled operator (`name Like x`), is not detected; field names are echoed in field-name characters only. `response_format="concise"` returns reference fields as bare sys_ids, without their instance links. `display_value="true"` returns labels in place of sys_ids and choice values, `"all"` returns `{display_value, value}` per field, and a `display_note` says that display dates are in this identity's time zone while stored values are UTC. 0 rows from `sys_journal_field` or `sys_audit` add a `warning` unless the identity visibly holds `admin` or `audit_viewer`: the instance can hide those rows instead of refusing. When ServiceNow counts more matches than it returned on a page that isn't full, a `warning` gives the count and how many rows access controls hide (`list_ci` has no such warning). With `query=` or `order_by=`, the result carries `list_url`: the instance's list view (`…/now/nav/ui/classic/params/target/<table>_list.do%3Fsysparm_query%3D…`) with the same filter and order, percent-encoded whole. When `query=` matches a reference through the referenced record (`caller_id.name=...`), `list_url_note` says the list's own filter for that reference is `<field>=<sys_id>`; it names the fields, never the values |
-| `get_record` | Get a single record by sys_id. Takes `display_value` like `list_records` |
+| `get_record` | Get a single record by sys_id. Takes `display_value` like `list_records`. Both return the inputs of a Flow Designer flow (its trigger, actions, logic and subflows: `sys_hub_*_instance_v2`) decoded, as a read-only view |
 | `create_record` | Create a record in any table. Adds a `warning` naming the fields you sent that the saved record doesn't carry: ServiceNow ignores a field the table doesn't have without an error |
 | `update_record` | Update a record. Same `warning` as `create_record` |
 | `delete_record` | Delete a record by sys_id |
@@ -55,7 +55,7 @@ ServiceNow's ACLs decide what the user can do; the server adds nothing on top. B
 | You want | Roles | Run with |
 |---|---|---|
 | Read ITSM and CMDB data (the [start-here](../README.md#2-create-an-integration-user) user) | `itil` + `snc_read_only` | no flag: write tools are hidden for `snc_read_only` |
-| …and create or update incidents and CIs | `itil` (no `snc_read_only`) | no flag; the client asks before writes (`--read-only` on clients that don't ask) |
+| …and create or update incidents and CIs | `itil` (no `snc_read_only`) | no flag; the client decides what it asks about: Codex creates records without asking (`--read-only` where it must not write) |
 | …and delete incidents, problems, changes | add `itil_admin` | |
 | Table schemas (`get_table_schema`, `servicenow://schema/*`) | add `personalize_dictionary` | |
 | Choice values (`get_table_schema` with `search=`, `sys_choice`) | add `personalize_choices` | it is in neither `itil`, `snc_read_only` nor `personalize_dictionary`; without it, `get_table_schema` takes the choices from the form's UI metadata (an undocumented endpoint) |
@@ -68,6 +68,7 @@ ServiceNow's ACLs decide what the user can do; the server adds nothing on top. B
 | `list_records`, `get_record`, `aggregate_records` | read access to that table (`itil` for task tables) | 403, or rows filtered out |
 | `create_record`, `update_record` | write access to that table (`itil` for incidents) | 403 |
 | `delete_record` | delete access (`itil_admin` for incidents) | 403 |
+| writes to access rules (`sys_security_acl`, `sys_security_acl_role`) | a session elevated to `security_admin`, which this server does not do | 403 naming the role, for `admin` too |
 | `list_ci`, `get_ci`, `get_ci_relationships`, `servicenow://cmdb/classes` | `itil` or `cmdb_read` | 403, or rows filtered out |
 | `create_ci`, `update_ci` | write access to the CI class | 403 |
 | `get_catalog_item`, `order_catalog_item` | access to the item in the catalog (its user criteria); an auth scope or API access policy that covers the Service Catalog API | 401 or 403, or no such item |
@@ -124,7 +125,7 @@ All off by default except the audit log; flags and environment variables are in 
 {"ts":"2026-08-22T19:04:11.512+00:00","run_id":"…","event":"tool_call","name":"update_record","user":"admin","auth_mode":"service-account","transport":"stdio","table":"incident","sys_id":"9d385017c611228701d22104cc95c371","data_keys":["state"],"tags":["table","write"],"outcome":"ok","duration_ms":212.4}
 ```
 
-**Who approves writes:** the MCP client. Claude Code and VS Code ask before a write tool unless you allowed it; Codex auto-runs only read-only tools; Antigravity asks before every MCP tool; opencode runs MCP tools without asking unless its `permission` config says `ask`, and pi has no approval prompts, so give those two `--read-only` or a read-only identity. ServiceNow's ACLs and `snc_read_only` remain the security boundary.
+**Who approves writes:** the MCP client. Claude Code and VS Code ask before a write tool unless you allowed it; Codex asks before an update, a delete or an order, and runs the read tools and the create tools without asking; Antigravity asks before every MCP tool; opencode runs MCP tools without asking unless its `permission` config says `ask`, and pi has no approval prompts, so give those two `--read-only` or a read-only identity. ServiceNow's ACLs and `snc_read_only` remain the security boundary.
 
 ## What the model sees (generated)
 

@@ -46,6 +46,15 @@ async def test_destructive_hint_matches_tool_semantics() -> None:
 
 
 @pytest.mark.asyncio
+async def test_only_an_order_is_open_world() -> None:
+    """What makes Codex ask before it places a real order."""
+    tools = await mcp.list_tools()
+    assert {t.name for t in tools if t.annotations.open_world_hint} == {
+        "order_catalog_item"
+    }
+
+
+@pytest.mark.asyncio
 async def test_annotations_reach_the_wire_in_camel_case() -> None:
     async with Client(mcp) as client:
         tools = {t.name: t for t in await client.list_tools()}

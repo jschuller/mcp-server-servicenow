@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-24
+
+Service Catalog orders, safer errors and requests, compact table schemas with field search and
+choice values, readable Flow Designer steps, and skills that clients can discover.
+
+### Upgrade notes
+Details are in the sections below. Check these before you upgrade:
+- **Your instance or token URL forwards to another address** (`http://`, or a vanity address): set
+  `SERVICENOW_INSTANCE_URL`, and `SERVICENOW_TOKEN_URL` if you use it, to the instance's own
+  `https` address. The server no longer follows redirects.
+- **You run HTTP on `127.0.0.1` behind a tunnel or reverse proxy:** set `--mcp-base-url` to the
+  public URL, or requests get 421. A browser client on another origin needs that origin in
+  `FASTMCP_HTTP_ALLOWED_ORIGINS`, or it gets 403.
+- **Your code reads `get_table_schema` results:** fields are compact, and `max_length` is gone.
+- **Your identity can write:** there is a new write tool, `order_catalog_item`, which places real
+  orders. `--read-only` hides it like the others; an allowlist of tools in your client needs the two
+  new names.
+- **Your code decodes Flow Designer inputs itself** (`values`, `trigger_inputs` or `subflow_inputs` of a
+  `sys_hub_*_instance_v2` record): they now arrive decoded, as an object.
+- **Your code parses `list_url`:** it now opens the list inside the instance's navigation, with the
+  list page percent-encoded.
+- **Your code reads error text:** API failures are MCP tool errors (`isError: true`), without the
+  `Error calling tool` prefix.
+- **You use the Claude Code plugin:** its server no longer serves a second copy of the skills
+  (`SERVICENOW_SKILLS=off`); the plugin still installs all four.
+
 ### Security
 - **DNS rebinding against an HTTP server on a loopback address is blocked (FastMCP 4.2.9+,
   GHSA-8wrm-97hg-3347, rated high; fastmcp 4.0.0 to 4.2.8 were affected, 0.9.3 locked 4.1.3).**
@@ -87,8 +113,9 @@
   `update_set_sys_id` the server refuses as malformed is left out of the line instead of logged
   as sent, and a refused `servicenow://schema/…` read is logged as
   `servicenow://schema/{table_name}`. So the line of a call denied for a
-  malformed table name or id no longer shows that value. `limit` is logged as the number the tool uses (`"20"` and `20.0` as `20`),
-  or left out; it used to be logged as sent, at any length. A refused `query` is still logged in
+  malformed table name or id no longer shows that value. `limit` is logged as the number the tool
+  uses (`"20"` and `20.0` as `20`), or left out; it used to be logged as sent, at any length. A
+  refused `query` is still logged in
   its own field, masked and cut like any other.
 - **An answer of the wrong shape is named by its type, not shown.** A Table API answer whose
   `result` was not the object or list a tool expects (a string, a number, a list for one
@@ -102,6 +129,14 @@
   query over 4,000 characters is logged as `<query of N characters, not logged>`.
 
 ### Added
+- **The steps of a Flow Designer flow are readable.** Flow Designer stores the inputs of a flow's
+  trigger, actions, logic and subflows as compressed text, so a model could list the steps and not
+  say what they do. `list_records` and `get_record` now return them as `{"decoded": …, "note": …}`
+  for `sys_hub_trigger_instance_v2.trigger_inputs`, `sys_hub_action_instance_v2.values`,
+  `sys_hub_flow_logic_instance_v2.values` and `sys_hub_sub_flow_instance_v2.subflow_inputs`. The
+  view leaves out each input's definition and empty settings, and it is read-only: change a flow in
+  Flow Designer. A value that can't be decoded stays as it was; so does one over 200 kB decoded or too
+  large for a response, and what comes after the first 5 MB in one call.
 - **`get_catalog_item` and `order_catalog_item`: place a Service Catalog order.** An order goes
   through the Service Catalog API's Order Now, so it gets its price and starts its approvals and
   fulfilment. Before, a model could only create `sc_request` and `sc_req_item` rows, which look
@@ -201,10 +236,19 @@
   2025-03-26, and that the tools, the resources and a tool call work on that session.
 
 ### Changed
+- **A 403 on a write to an access rule says what is missing.** Creating, changing or deleting
+  `sys_security_acl` or `sys_security_acl_role` needs a session elevated to `security_admin`, so an
+  admin is refused too. The error says so, and that this server does not elevate.
 - **`list_url` opens inside the instance's navigation** (`/now/nav/ui/classic/params/target/…`),
   the form its own menus use, with the list page percent-encoded as one path segment. **Changes
   what a client that parses `list_url` sees:** it was the bare page
   (`/incident_list.do?sysparm_query=…`).
+- **The docs say what Codex asks before.** They said that it asks before every write. Codex CLI
+  0.162.1 asks before an update or a delete and runs a create tool without asking, in `codex exec`
+  too. `order_catalog_item` is annotated `openWorldHint: true`, so Codex asks before an order. For a
+  job that must not write, use `--read-only` or a read-only identity.
+- **`scripts/stdio_smoke.py --profile write` places two real Service Catalog orders** (items of the
+  platform's demo catalog, for another active user), checks them, and removes them and their flows.
 - **The sdist is built from an allowlist** (`only-include` in `pyproject.toml`) instead of an
   exclude list, so a new file in the repository stays off PyPI unless it is named there. Compared
   with 0.9.3, the sdist no longer holds `RELEASING.md` and adds `scripts/contract.py` and

@@ -45,6 +45,7 @@ from servicenow_mcp.utils.config import (
 from servicenow_mcp.utils.http import (
     ServiceNowAPIError,
     api_request,
+    forbidden_hint,
     local_error_detail,
     parse_json_response,
 )
@@ -200,6 +201,36 @@ def test_403_text_local_and_remote() -> None:
         }
         assert error.diagnostics == {"headers": SN_HEADERS}
         assert_no_query_anywhere(error)
+
+
+@pytest.mark.parametrize(
+    "method, path, elevate",
+    [
+        ("POST", "sys_security_acl", True),
+        ("PATCH", "sys_security_acl/0123456789abcdef0123456789abcdef", True),
+        ("DELETE", "sys_security_acl_role/0123456789abcdef0123456789abcdef", True),
+        ("GET", "sys_security_acl", False),
+        ("POST", "sys_security_acl_other", False),
+        ("POST", "incident", False),
+    ],
+)
+def test_403_on_an_access_rule_write_names_the_elevated_role(
+    method: str, path: str, elevate: bool
+) -> None:
+    hint = forbidden_hint(method, f"https://x.example/api/now/table/{path}")
+    assert hint.startswith("The user may lack permissions for this API; ")
+    assert ("security_admin" in hint) is elevate
+
+
+def test_403_text_comes_from_the_request_that_was_refused() -> None:
+    url = "https://x.example/api/now/table/sys_security_acl"
+    for method, elevate in (("POST", True), ("GET", False)):
+        with (
+            patch(REQUEST, return_value=response(403, NOT_AUTHORIZED)),
+            pytest.raises(ServiceNowAPIError) as caught,
+        ):
+            api_request(method, url, manager("basic"))
+        assert ("security_admin" in str(caught.value)) is elevate
 
 
 def test_401_basic_text_local_and_remote() -> None:

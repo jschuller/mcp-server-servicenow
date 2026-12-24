@@ -1352,7 +1352,7 @@
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": false,
-        "openWorldHint": false
+        "openWorldHint": true
       },
       "_meta": {
         "fastmcp": {
@@ -1483,6 +1483,6 @@
     }
   ],
   "_meta": {
-    "io.github.jschuller/server-version": "0.9.3"
+    "io.github.jschuller/server-version": "0.9.4"
   }
 }

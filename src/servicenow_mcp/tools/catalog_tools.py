@@ -219,7 +219,7 @@ def get_catalog_item(sys_id: ItemId) -> Dict[str, Any]:
     return _read_item(sys_id)
 
 
-@mcp.tool(tags={"write", "catalog"}, annotations=annotations.CREATE)
+@mcp.tool(tags={"write", "catalog"}, annotations=annotations.ORDER)
 def order_catalog_item(
     sys_id: ItemId,
     quantity: Annotated[int, Field(ge=1, description="How many to order")] = 1,

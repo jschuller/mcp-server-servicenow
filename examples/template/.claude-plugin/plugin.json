@@ -8,7 +8,7 @@
     "servicenow": {
       "command": "uvx",
       "args": [
-        "mcp-server-servicenow==0.9.3"
+        "mcp-server-servicenow==0.9.4"
       ],
       "env": {
         "SERVICENOW_INSTANCE_URL": "${SERVICENOW_INSTANCE_URL}",
