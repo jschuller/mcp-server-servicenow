@@ -80,8 +80,8 @@
 - **A refused identifier is no longer in the audit line's other fields either.** A table name, `sys_id` or
   `update_set_sys_id` the server refuses as malformed is left out of the line instead of logged
   as sent, and a refused `servicenow://schema/…` read is logged as
-  `servicenow://schema/{table_name}`. So a denied call's line no longer says which table or
-  record was attempted. `limit` is logged as the number the tool uses (`"20"` and `20.0` as `20`),
+  `servicenow://schema/{table_name}`. So the line of a call denied for a
+  malformed table name or id no longer shows that value. `limit` is logged as the number the tool uses (`"20"` and `20.0` as `20`),
   or left out; it used to be logged as sent, at any length. A refused `query` is still logged in
   its own field, masked and cut like any other.
 - **An answer of the wrong shape is named by its type, not shown.** A Table API answer whose
