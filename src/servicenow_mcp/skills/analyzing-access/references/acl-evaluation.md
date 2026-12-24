@@ -38,6 +38,7 @@ For a record, both the table rule and the field rule must pass.
 - A user holds the roles granted to them directly, the roles of every group they belong to, and every role those roles contain.
 - ServiceNow recommends granting roles through groups built around a persona.
 - `security_admin` is an elevated role. It must be switched on for the session before ACLs can be edited, and only an `admin` can grant `admin`.
+- `admin` passes role checks for global roles, but not for the roles of a scoped application, such as `sn_hr_core.admin`. An admin who is refused in a scoped application may simply lack its role.
 
 ## When the rule-level answer is needed
 
@@ -51,12 +52,12 @@ On Brazil instances with Now Assist (ServiceNow Otto), the **Access Analysis** a
 Both tools run on the instance, so this server only points to them.
 
 ## Sources
-- [Explore Access Control Lists](https://www.servicenow.com/docs/r/brazil/platform-security/access-control/exploring-access-control-list.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/platform-security/access-control/exploring-access-control-list.md)
-- [ACL types](https://www.servicenow.com/docs/r/brazil/platform-security/access-control/acl-rule-types.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/platform-security/access-control/acl-rule-types.md)
-- [Deny-Unless ACL](https://www.servicenow.com/docs/r/brazil/platform-security/access-control/acl-denial-behavior.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/platform-security/access-control/acl-denial-behavior.md)
-- [Security data filters](https://www.servicenow.com/docs/r/brazil/platform-security/security-data-filters.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/platform-security/security-data-filters.md)
-- [Prevent duplicate entries with Contextual Security: Role Management V2](https://www.servicenow.com/docs/r/brazil/platform-security/access-control/Role-Mgmt-V2.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/platform-security/access-control/Role-Mgmt-V2.md)
-- [Elevated privilege roles](https://www.servicenow.com/docs/r/brazil/platform-security/c_ElevatedPrivilege.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/platform-security/c_ElevatedPrivilege.md)
-- [Assign a role to a user](https://www.servicenow.com/docs/r/brazil/platform-administration/user-administration/t_AssignARoleToAUser.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/platform-administration/user-administration/t_AssignARoleToAUser.md)
-- [Using Access Analyzer](https://www.servicenow.com/docs/r/brazil/platform-security/use-access-analyzer.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/platform-security/use-access-analyzer.md)
-- [Access Analysis AI Agent](https://www.servicenow.com/docs/r/brazil/intelligent-experiences/access-analysis-agent.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/intelligent-experiences/access-analysis-agent.md)
+- [Explore Access Control Lists](https://www.servicenow.com/docs/r/brazil/platform-security/access-control/exploring-access-control-list.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/platform-security/access-control/exploring-access-control-list.md)
+- [ACL types](https://www.servicenow.com/docs/r/brazil/platform-security/access-control/acl-rule-types.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/platform-security/access-control/acl-rule-types.md)
+- [Deny-Unless ACL](https://www.servicenow.com/docs/r/brazil/platform-security/access-control/acl-denial-behavior.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/platform-security/access-control/acl-denial-behavior.md)
+- [Security data filters](https://www.servicenow.com/docs/r/brazil/platform-security/security-data-filters.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/platform-security/security-data-filters.md)
+- [Prevent duplicate entries with Contextual Security: Role Management V2](https://www.servicenow.com/docs/r/brazil/platform-security/access-control/Role-Mgmt-V2.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/platform-security/access-control/Role-Mgmt-V2.md)
+- [Elevated privilege roles](https://www.servicenow.com/docs/r/brazil/platform-security/c_ElevatedPrivilege.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/platform-security/c_ElevatedPrivilege.md)
+- [Assign a role to a user](https://www.servicenow.com/docs/r/brazil/platform-administration/user-administration/t_AssignARoleToAUser.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/platform-administration/user-administration/t_AssignARoleToAUser.md)
+- [Use Access Analyzer](https://www.servicenow.com/docs/r/brazil/platform-security/use-access-analyzer.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/platform-security/use-access-analyzer.md)
+- [Access Analysis AI Agent](https://www.servicenow.com/docs/r/brazil/intelligent-experiences/access-analysis-agent.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/intelligent-experiences/access-analysis-agent.md)

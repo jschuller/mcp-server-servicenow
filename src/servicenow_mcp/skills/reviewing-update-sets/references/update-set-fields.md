@@ -127,5 +127,5 @@ nameLIKErelease
 ```
 
 ## Sources
-- [Preview a remote update set](https://www.servicenow.com/docs/r/brazil/application-development/system-update-sets/t_PreviewARemoteUpdateSet.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/application-development/system-update-sets/t_PreviewARemoteUpdateSet.md)
-- [Version records](https://www.servicenow.com/docs/r/brazil/application-development/team-development/r_VersionRecords.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/753a7f0e8fac/markdown/application-development/team-development/r_VersionRecords.md)
+- [Preview a remote update set](https://www.servicenow.com/docs/r/brazil/application-development/system-update-sets/t_PreviewARemoteUpdateSet.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/application-development/system-update-sets/t_PreviewARemoteUpdateSet.md)
+- [Version records](https://www.servicenow.com/docs/r/brazil/application-development/team-development/r_VersionRecords.html) · [source](https://github.com/ServiceNow/ServiceNowDocs/blob/cdde164fcb10/markdown/application-development/team-development/r_VersionRecords.md)

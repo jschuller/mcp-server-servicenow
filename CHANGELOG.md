@@ -256,6 +256,11 @@
   documented as 40, 60 and 80). Workflow 7 also says that Otto fails a CI with an inactive owner or
   an empty owner group, so its share can be lower. Two citations of pages that ServiceNow removed
   now point to their replacements.
+- **The bundled skills cite the ServiceNow documentation as published on 2026-12-22, with two
+  corrections in `analyzing-access` 2.1.1.** Grouped counts can obey the table read ACL: the property
+  `glide.rest.service.stats.row.level.acl.enabled` is on by default on new instances and off on
+  upgraded ones, so a count is not always higher than the rows an identity can list. And `admin` does
+  not pass checks for the roles of a scoped application, such as `sn_hr_core.admin`.
 - **The Claude Code plugin's server starts when only the variables for one sign-in method are
   set.** Claude Code 2.1.353 (earlier versions not checked) refuses to start a plugin's MCP server when a
   `${VAR}` in its `env` has no default and is unset ("Missing environment variables"), so a
