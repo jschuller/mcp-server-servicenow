@@ -4,7 +4,7 @@ description: "Auditing the CMDB as a data model: CI class hierarchy, raw relatio
 license: MIT
 metadata:
   author: jschuller
-  version: "2.2.0"
+  version: "2.2.1"
   io.github.jschuller/servicenow-roles: "cmdb_read sn_cmdb_user itil snc_read_only"
   io.github.jschuller/servicenow-tables: "cmdb_ci cmdb_rel_ci sys_db_object service_offering cmdb_health_scorecard cmdb_health_result cmdb_health_metric cmdb_health_metric_status cmdb_health_staleness_rule cmdb_health_orphan_rule cmdb_class_info cmdb_data_management_policy_runtime_attributes cmdb_policy_type cmdb_retirement_custom_definitions sn_getwell_csdm_score reconcile_duplicate_task cmn_location cmdb_model alm_hardware"
 
@@ -329,7 +329,7 @@ Check whether the classes that matter are governed: which classes are principal,
    aggregate_records(table_name="cmdb_ci_server", query="sys_updated_onRELATIVEGT@dayofweek@ago@90")
    aggregate_records(table_name="cmdb_ci_server", query="sys_updated_onRELATIVEGT@dayofweek@ago@90^managed_by_groupISNOTEMPTY")
    ```
-   Repeat for each class in scope. Otto for CMDB's default bands are Poor below 40%, Average from 60% to 79% and Healthy from 80% (the docs leave 40-59% unnamed), over CIs updated in the last 90 days (property `sn_cmdb_gen_ai.health_ownership_evaluation_period`). Use the same bands and window so the two can be compared, and say which field you counted.
+   Repeat for each class in scope. Otto for CMDB's default bands are Poor below 40%, Average from 40% to below 60% and Healthy from 60% (property `sn_cmdb_gen_ai.ownership_evaluation_health_score_thresholds`, default `40,60`), over CIs updated in the last 90 days (property `sn_cmdb_gen_ai.health_ownership_evaluation_period`). Use the same bands and window so the two can be compared, and say which field you counted. Otto also fails a CI whose owner is inactive or whose owner group has no members; this share counts only empty fields, so it can read higher than Otto's.
 6. **Report** one row per class: principal or not, life cycle policy, certification, attestation, ownership share. Gaps first. For each gap name the place to act (CMDB Data Manager for policies; **Manage principal classes** on the Data Foundations advisor dashboard in CMDB success advisor for principal classes) and leave the change to a person.
 
 ## Tips
