@@ -491,6 +491,47 @@ SYS_CHOICE_HINT = (
 )
 
 
+def hidden_rows_warning(
+    response: Any, rows: int, offset: int, limit: int
+) -> Optional[str]:
+    """The warning for a short page that ServiceNow says is not the end, or None.
+
+    X-Total-Count counts the rows that match the query before row ACLs run, so
+    a page shorter than ``limit`` that ends before the total means rows were
+    hidden from this identity, not that they don't exist. A full page with
+    more to come is ordinary paging and gets no warning. A missing or
+    non-numeric header means no warning.
+    """
+    headers = getattr(response, "headers", None)
+    try:
+        raw = headers.get("X-Total-Count") if headers is not None else None
+        total = int(raw) if isinstance(raw, (str, int)) else None
+    except (TypeError, ValueError):
+        total = None
+    if total is None or rows >= limit or offset + rows >= total:
+        return None
+    # ServiceNow applies row ACLs after the limit: only this window's rows can
+    # be known to be hidden; rows past it may still be readable on a later page.
+    window = min(limit, total - offset)
+    hidden = window - rows
+    text = (
+        f"ServiceNow counts {total} records matching this query "
+        f"(X-Total-Count), but only {rows} of the {window} in this page "
+        f"came back: access controls hide {hidden} from this identity."
+    )
+    later = total - offset - limit
+    if later > 0:
+        text += (
+            f" {later} more match past this page: read them with "
+            f"offset={offset + limit} before counting."
+        )
+    return text + (
+        f" Say that {total} match and the hidden ones are not visible to this "
+        "identity, not that there are none or fewer; aggregate_records without "
+        "group_by can count them."
+    )
+
+
 @mcp.tool(tags={"read", "table"}, annotations=annotations.READ)
 def list_records(
     table_name: Annotated[
@@ -561,6 +602,7 @@ def list_records(
     warnings = [
         list_warning(table_name, fields, query_names, unknown, result),
         history_warning(table_name, result, offset, config),
+        hidden_rows_warning(response, len(result), offset, limit),
     ]
     drop_added_fields(result, added)
     payload: RecordList = {"count": len(result), "records": result}

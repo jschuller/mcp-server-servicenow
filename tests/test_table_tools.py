@@ -820,3 +820,107 @@ def test_other_refused_tables_get_no_choice_hint(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     assert "personalize_choices" not in _refused_list(monkeypatch, "incident")
+
+
+def _list_with_total(
+    monkeypatch: pytest.MonkeyPatch,
+    rows: list,
+    total: object,
+    *,
+    limit: int = 20,
+    offset: int = 0,
+) -> dict:
+    """list_records on incident with an X-Total-Count header of ``total`` (None: absent)."""
+    response = Mock()
+    response.text = '{"result": []}'
+    response.headers = {"Content-Type": "application/json"}
+    if total is not None:
+        response.headers["X-Total-Count"] = total
+    response.json.return_value = {"result": rows}
+    monkeypatch.setattr(
+        table_tools,
+        "get_config",
+        lambda: SimpleNamespace(
+            api_url="https://test.service-now.com/api/now", timeout=30
+        ),
+    )
+    monkeypatch.setattr(table_tools, "make_sn_request", Mock(return_value=response))
+    return table_tools.list_records(
+        table_name="incident",
+        query="active=true^priority=1",
+        fields="number",
+        limit=limit,
+        offset=offset,
+    )
+
+
+def test_list_records_names_rows_hidden_by_acls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The PDI case (bench #1): 0 rows, X-Total-Count 17 for an identity whose
+    # row ACLs hide every incident.
+    result = _list_with_total(monkeypatch, [], "17")
+    assert result["count"] == 0
+    assert "counts 17 records" in result["warning"]
+    assert "hide 17 from this identity" in result["warning"]
+    assert "not that there are none" in result["warning"]
+
+
+def test_list_records_names_a_partly_hidden_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows = [{"number": "INC1"}, {"number": "INC2"}]
+    result = _list_with_total(monkeypatch, rows, "5", limit=10, offset=0)
+    assert "hide 3 from this identity" in result["warning"]
+
+
+@pytest.mark.parametrize(
+    ("rows", "total", "limit", "offset"),
+    [
+        # A full page with more to come is paging, not hiding.
+        ([{"number": "INC1"}, {"number": "INC2"}], "40", 2, 0),
+        # The last page ends at the total.
+        ([{"number": "INC3"}], "3", 20, 2),
+        # Everything matched came back.
+        ([{"number": "INC1"}], "1", 20, 0),
+        ([], "0", 20, 0),
+        # No header, or one that isn't a number: no claim.
+        ([], None, 20, 0),
+        ([], "abc", 20, 0),
+    ],
+)
+def test_list_records_no_hidden_rows_warning(
+    monkeypatch: pytest.MonkeyPatch,
+    rows: list,
+    total: object,
+    limit: int,
+    offset: int,
+) -> None:
+    result = _list_with_total(monkeypatch, rows, total, limit=limit, offset=offset)
+    assert "hide" not in result.get("warning", "")
+
+
+def test_hidden_rows_warning_ignores_a_mock_header() -> None:
+    # Tests elsewhere pass a bare Mock response: its headers.get returns a Mock.
+    assert table_tools.hidden_rows_warning(Mock(), 0, 0, 20) is None
+
+
+def test_list_records_counts_hidden_rows_in_this_page_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Row ACLs run after the limit: 3 of a 20-row window came back, so 17 are
+    # hidden; the other 20 are on later pages and may be readable.
+    rows = [{"number": f"INC{i}"} for i in range(3)]
+    result = _list_with_total(monkeypatch, rows, "40", limit=20, offset=0)
+    assert "only 3 of the 20 in this page" in result["warning"]
+    assert "hide 17 from this identity" in result["warning"]
+    assert "20 more match past this page" in result["warning"]
+    assert "offset=20" in result["warning"]
+
+
+def test_list_records_a_last_short_window_has_no_later_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result = _list_with_total(monkeypatch, [], "25", limit=20, offset=20)
+    assert "only 0 of the 5 in this page" in result["warning"]
+    assert "past this page" not in result["warning"]

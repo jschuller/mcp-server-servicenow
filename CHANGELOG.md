@@ -273,6 +273,10 @@
   your own plugin to get the new text.
 
 ### Fixed
+- **`list_records` says when access controls hide rows.** ServiceNow counts matches before row ACLs
+  run (`X-Total-Count`) and then leaves the hidden rows out without an error, so a short or empty
+  page looked like "none exist". The `warning` now gives the count, how many rows of this page are
+  hidden from the identity, and the `offset` of any later page.
 - `--check` reads the HTTP status of a failed probe instead of searching the message for "401" or
   "403", which a record ID or a transaction ID can contain. Its aggregate line now says that a
   count can include rows the identity can't read; it used to say that results follow table ACLs.
