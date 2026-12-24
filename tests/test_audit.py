@@ -11,7 +11,7 @@ from fastmcp.exceptions import ToolError
 
 from servicenow_mcp.middleware import audit
 from servicenow_mcp.server import mcp
-from servicenow_mcp.tools import catalog_tools, table_tools
+from servicenow_mcp.tools import catalog_tools, table_tools, update_set_tools
 from tests.conftest import init_test_services, sn_response
 
 
@@ -81,6 +81,19 @@ async def test_ok_line_has_keys_not_values(
     assert "SECRET-VALUE" not in json.dumps(second)
     assert captured.lines[0]["run_id"] == audit.RUN_ID
     assert capsys.readouterr().out == ""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["update_set_sys_id", "update_set_id"])
+async def test_an_update_set_is_logged_under_either_name(
+    captured: _Capture, monkeypatch, name: str
+) -> None:
+    init_test_services()
+    answer = Mock(return_value=sn_response({"result": []}))
+    monkeypatch.setattr(update_set_tools, "make_sn_request", answer)
+    async with Client(mcp) as client:
+        await client.call_tool("list_update_set_changes", {name: "a" * 32})
+    assert captured.lines[0]["sys_id"] == "a" * 32
 
 
 @pytest.mark.asyncio

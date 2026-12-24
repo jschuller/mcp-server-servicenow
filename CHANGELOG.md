@@ -337,6 +337,8 @@ Details are in the sections below. Check these before you upgrade:
   run (`X-Total-Count`) and then leaves the hidden rows out without an error, so a short or empty
   page looked like "none exist". The `warning` now gives the count, how many rows of this page are
   hidden from the identity, and the `offset` of any later page.
+- `list_update_set_changes` also accepts `update_set_id` for `update_set_sys_id`: agents guess that
+  name when their client has not loaded the tool's schema yet.
 - `--check` reads the HTTP status of a failed probe instead of searching the message for "401" or
   "403", which a record ID or a transaction ID can contain. Its aggregate line now says that a
   count can include rows the identity can't read; it used to say that results follow table ACLs.
