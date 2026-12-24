@@ -90,8 +90,13 @@ def info(label, extra=""):
     print("INFO " + label + (f"  [{extra}]" if extra else ""))
 
 
+def not_found(exc):
+    # The 404 text also says "an ACL hides the record": that is no refusal.
+    return "Not found (404)" in str(exc)
+
+
 def refused(exc):
-    return any(marker in str(exc) for marker in REFUSED)
+    return not not_found(exc) and any(marker in str(exc) for marker in REFUSED)
 
 
 async def section_a(results):
@@ -256,13 +261,18 @@ async def section_b(results, profile, audit, expect_tools=None):
                 )
                 results.append(ok("read-only identity: write refused cleanly", False))
             except ToolError as e:
-                results.append(
-                    ok(
-                        "read-only identity: write refused cleanly",
-                        refused(e),
-                        str(e).splitlines()[0][:120],
+                first = str(e).splitlines()[0][:120]
+                if not existing and not_found(e):
+                    # No visible incident to try: the made-up sys_id proves nothing.
+                    info("read-only identity: write not assessable", first)
+                else:
+                    results.append(
+                        ok(
+                            "read-only identity: write refused cleanly",
+                            refused(e),
+                            first,
+                        )
                     )
-                )
             return
 
         created = (

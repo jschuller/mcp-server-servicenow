@@ -15,8 +15,9 @@
   `--mcp-base-url`:** set `--mcp-base-url` to the public URL (static tokens too), or add the public
   name to `FASTMCP_HTTP_ALLOWED_HOSTS` (a JSON list, for example `["mcp.example.com"]`); the
   server logs the first refused host. **Breaking for a browser client served from another
-  origin** (an inspector page, a web app), base URL or not: add that page's origin to
-  `FASTMCP_HTTP_ALLOWED_ORIGINS`. A server bound to `0.0.0.0`, as in the Docker image, is not
+  origin** (a web app, or a local page that uses the public name), base URL or not: add that page's
+  origin to `FASTMCP_HTTP_ALLOWED_ORIGINS`. A page on another `localhost` port that connects to the
+  loopback address itself passes this check. A server bound to `0.0.0.0`, as in the Docker image, is not
   checked.
 - **No request to ServiceNow follows a redirect.** `requests` removes the `Authorization` header
   when a redirect names another host, but not the API key header (`x-sn-apikey`), and a 307 or 308
@@ -82,12 +83,13 @@
   `sys_id`, field name, field list, `order_by`, `state` or other identifier argument gives its
   length (`Invalid fields (22 characters): …`) instead of the value. The tool error the client
   gets says the same.
-- **The audit line's other fields hold no refused value either.** A table name, `sys_id` or
+- **A refused identifier is no longer in the audit line's other fields either.** A table name, `sys_id` or
   `update_set_sys_id` the server refuses as malformed is left out of the line instead of logged
   as sent, and a refused `servicenow://schema/…` read is logged as
   `servicenow://schema/{table_name}`. So a denied call's line no longer says which table or
   record was attempted. `limit` is logged as the number the tool uses (`"20"` and `20.0` as `20`),
-  or left out; it used to be logged as sent, at any length.
+  or left out; it used to be logged as sent, at any length. A refused `query` is still logged in
+  its own field, masked and cut like any other.
 - **An answer of the wrong shape is named by its type, not shown.** A Table API answer whose
   `result` was not the object or list a tool expects (a string, a number, a list for one
   record) failed inside FastMCP with an error that quoted it. Now the tool says, for example,
