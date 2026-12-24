@@ -251,6 +251,11 @@
   your own plugin to get the new text.
 
 ### Fixed
+- **`servicenow-cmdb` 2.2.1: the ownership bands match Otto for CMDB's current documentation.** The
+  defaults are Poor below 40%, Average from 40% to below 60% and Healthy from 60% (they were
+  documented as 40, 60 and 80). Workflow 7 also says that Otto fails a CI with an inactive owner or
+  an empty owner group, so its share can be lower. Two citations of pages that ServiceNow removed
+  now point to their replacements.
 - **The Claude Code plugin's server starts when only the variables for one sign-in method are
   set.** Claude Code 2.1.353 (earlier versions not checked) refuses to start a plugin's MCP server when a
   `${VAR}` in its `env` has no default and is unset ("Missing environment variables"), so a
