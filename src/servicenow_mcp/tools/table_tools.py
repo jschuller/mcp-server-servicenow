@@ -19,6 +19,7 @@ from servicenow_mcp.utils.http import (
     build_url,
     parse_json_response,
     result_rows,
+    sn_error_message,
     ui_url,
 )
 from servicenow_mcp.utils.records import record_result, stats_result
@@ -540,16 +541,26 @@ def hidden_rows_warning(
     )
 
 
-def _partial_answer_warning(data: Any) -> Optional[str]:
+def _may_be_unfiltered(
+    fields: Optional[str], query_names: List[str], unknown: int, records: List[Any]
+) -> bool:
+    """Whether ServiceNow may have ignored a condition of the query: a term that
+    names no column, or a query field that no returned row carries."""
+    rows = [row for row in records if isinstance(row, dict)]
+    # Without fields=, only a dot-walk's first segment can be checked.
+    names = query_names if fields else [name.split(".")[0] for name in query_names]
+    return bool(unknown or (rows and _missing_names(names, rows)))
+
+
+def _partial_answer_warning(data: Any, response: Any, url: str) -> Optional[str]:
     """ServiceNow can send rows and an error in one 200 answer, for example when
     it stopped a slow query: the page is short for that reason."""
-    error = data.get("error") if isinstance(data, dict) else None
-    if not error:
+    if not (isinstance(data, dict) and data.get("error")):
         return None
-    message = error.get("message") if isinstance(error, dict) else None
+    message = sn_error_message(response, url)
     return (
         "ServiceNow reported an error with these rows"
-        + (f": {message}" if isinstance(message, str) and message else "")
+        + (f": {message}" if message else "")
         + ". Records may be missing: narrow the query and read again."
     )
 
@@ -622,12 +633,11 @@ def list_records(
     data = parse_json_response(response, url)
     result = result_rows(data)
     field_warning = list_warning(table_name, fields, query_names, unknown, result)
-    # Every sentence of list_warning about query= speaks of its conditions.
-    unfiltered = "condition" in (field_warning or "")
+    unfiltered = _may_be_unfiltered(fields, query_names, unknown, result)
     warnings = [
         field_warning,
         history_warning(table_name, result, offset, config),
-        _partial_answer_warning(data)
+        _partial_answer_warning(data, response, url)
         or hidden_rows_warning(
             response, len(result), offset, limit, unfiltered=unfiltered
         ),
