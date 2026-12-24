@@ -165,7 +165,10 @@ class AuthManager:
             # The CLI fills in the default token URL, so compare instead of
             # testing for one.
             if token_url == f"{self.instance_url}/oauth_token.do":
-                fix = "SERVICENOW_INSTANCE_URL to the instance's own https address"
+                fix = (
+                    "SERVICENOW_INSTANCE_URL, and SERVICENOW_TOKEN_URL if you set "
+                    "it, to the instance's own https address"
+                )
             else:
                 fix = "SERVICENOW_TOKEN_URL to the token endpoint's own https address"
             hint = f" (a redirect, which this server does not follow: set {fix})"

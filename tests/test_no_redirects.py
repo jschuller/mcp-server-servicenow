@@ -99,7 +99,7 @@ def test_a_redirected_default_token_url_names_the_instance_url(
         cli.main()
     out = capsys.readouterr().out
     assert stopped.value.code == 1
-    assert "set SERVICENOW_INSTANCE_URL" in out and "SERVICENOW_TOKEN_URL" not in out
+    assert "set SERVICENOW_INSTANCE_URL" in out
 
 
 @pytest.mark.parametrize("auth", [API_KEY, OAUTH], ids=["api_key", "oauth"])
