@@ -37,6 +37,7 @@ from fastmcp.skills import Skill
 from fastmcp.skills.provider import SkillCatalogProvider
 
 from servicenow_mcp.server import get_config, get_config_or_none, make_sn_request, mcp
+from servicenow_mcp.middleware.policy import check_identifier
 from servicenow_mcp.utils.http import (
     build_url,
     error_text,
@@ -64,6 +65,8 @@ logger = logging.getLogger(__name__)
 )
 def table_schema(table_name: str) -> str:
     """Return the data dictionary for a ServiceNow table, parents included."""
+    # The policy middleware checks the URI; this checks the value that is used.
+    check_identifier("table name", table_name)
     config = get_config()
     return json.dumps(
         fetch_table_schema(

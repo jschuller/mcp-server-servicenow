@@ -348,6 +348,16 @@ def test_private_name_report_never_shows_a_name() -> None:
     assert passed and evidence.startswith("1 private names; tracked files: 0 hits")
 
 
+def test_a_private_name_in_a_path_is_found_and_not_shown() -> None:
+    names = ["zz-secret-host"]
+    tree = verify.name_hits([("docs/ZZ-secret-host.md", b"clean")], names)
+    assert tree == {"docs/ZZ-secret-host.md": 1}
+    passed, evidence, output = verify.private_name_report(names, [], tree, {})
+    assert not passed
+    assert "docs/<private>.md" in evidence and "docs/<private>.md" in output
+    assert "zz-secret-host" not in (evidence + output).lower()
+
+
 def test_private_names_skip_without_a_list(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

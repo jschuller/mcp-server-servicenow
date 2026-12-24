@@ -222,7 +222,7 @@ class Doctor:
         try:
             self.get(url, {"sysparm_query": f"name={PROBE_TABLE}", "sysparm_limit": 1})
         except Exception as exc:
-            if "403" in str(exc):
+            if getattr(exc, "status", None) == 403:
                 self.add(
                     WARN,
                     "schema",
@@ -248,18 +248,21 @@ class Doctor:
         self.add(
             OK,
             "aggregate",
-            "Aggregate API answers (aggregate_records; results still follow table ACLs)",
+            "Aggregate API answers (aggregate_records works; a count can include "
+            "rows this identity can't read)",
         )
 
     def _limit_message(self, api: str, resource: str, exc: BaseException) -> str:
-        message = str(exc)
-        if self.config.auth.type == AuthType.API_KEY and "401" in message:
+        # The recorded status, not the text: a URL or a transaction ID in the
+        # message can contain "401" or "403" too.
+        status = getattr(exc, "status", None)
+        if self.config.auth.type == AuthType.API_KEY and status == 401:
             return (
                 f"{api} {resource} refused the API key (401): an access-policy "
                 f"limit, not a fault. To use it, add a REST API access policy for "
                 f"that API and resource with the key's auth profile"
             )
-        if "403" in message:
+        if status == 403:
             return f"{api} refused (403): the identity lacks a role or an ACL"
         return f"{api}: {_first_line(exc)}"
 

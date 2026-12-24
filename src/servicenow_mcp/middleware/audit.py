@@ -27,9 +27,10 @@ from pydantic import ValidationError
 from servicenow_mcp.auth.auth_manager import AuthError
 from servicenow_mcp.middleware.policy import (
     IDENTIFIER_RE,
-    SCHEMA_URI_RE,
+    SCHEMA_URI_PREFIX,
     PolicyError,
     resolve_table,
+    schema_uri_table,
 )
 from servicenow_mcp.utils.causes import cause_chain
 from servicenow_mcp.utils.http import ServiceNowAPIError
@@ -314,11 +315,13 @@ class AuditMiddleware(Middleware):
             return await call_next(context)
 
         uri = str(context.message.uri)
-        match = SCHEMA_URI_RE.match(uri)
-        table = match.group("table") if match else None
-        if table is not None and not IDENTIFIER_RE.match(table):
-            # A refused table name is the client's text: log the template.
-            uri, table = "servicenow://schema/{table_name}", None
+        table = schema_uri_table(uri)
+        if table is not None:
+            if IDENTIFIER_RE.match(table):
+                uri = SCHEMA_URI_PREFIX + table  # without a query string
+            else:
+                # A refused table name is the client's text: log the template.
+                uri, table = SCHEMA_URI_PREFIX + "{table_name}", None
         record = _base_record("resource_read", uri)
         record["table"] = table
 

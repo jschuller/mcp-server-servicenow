@@ -325,13 +325,14 @@ async def test_a_limit_validation_accepts_is_logged_as_its_number(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("tail", ["", "?z=/", "%2Fx"])
 async def test_a_refused_schema_uri_is_logged_as_its_template(
-    captured: _Capture,
+    captured: _Capture, tail: str
 ) -> None:
     init_test_services()
     async with Client(mcp) as client:
         with pytest.raises(Exception):
-            await client.read_resource("servicenow://schema/u_pw=hunter2abc")
+            await client.read_resource(f"servicenow://schema/u_pw=hunter2abc{tail}")
     (line,) = captured.lines
     assert "hunter2abc" not in json.dumps(line)
     assert line["name"] == "servicenow://schema/{table_name}"

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from typing import Any, Dict, Optional
+from urllib.parse import unquote
 
 from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
@@ -78,7 +79,19 @@ FIELD_LIST_ARGS = (
     "sum_fields",
 )
 QUERY_ARGS = ("query", "having")
-SCHEMA_URI_RE = re.compile(r"^servicenow://schema/(?P<table>[^/]+)\Z")
+SCHEMA_URI_PREFIX = "servicenow://schema/"
+
+
+def schema_uri_table(uri: str) -> Optional[str]:
+    """The table name a ``servicenow://schema/...`` URI asks for, or None.
+
+    Read the way FastMCP reads it: the query string is dropped and the path is
+    percent-decoded. Everything after the prefix counts, so an odd URI is
+    checked, and refused, rather than passed on unchecked.
+    """
+    if not uri.startswith(SCHEMA_URI_PREFIX):
+        return None
+    return unquote(re.split(r"[?#]", uri[len(SCHEMA_URI_PREFIX) :], maxsplit=1)[0])
 
 
 def _current_config() -> Optional[ServerConfig]:
@@ -219,7 +232,7 @@ class PolicyMiddleware(Middleware):
     async def on_read_resource(
         self, context: MiddlewareContext, call_next: CallNext
     ) -> Any:
-        match = SCHEMA_URI_RE.match(str(context.message.uri))
-        if match:
-            check_identifier("table name", match.group("table"))
+        table = schema_uri_table(str(context.message.uri))
+        if table is not None:
+            check_identifier("table name", table)
         return await call_next(context)

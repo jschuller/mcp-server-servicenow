@@ -841,6 +841,12 @@ class TestBaseUrlGuardAllowlists:
         assert got["allowed_hosts"][-1] == "xn--bcher-kva.example"
         assert got["allowed_origins"] == ["https://xn--bcher-kva.example"]
 
+    def test_idn_host_uses_the_mapping_clients_use(self):
+        # Python's "idna" codec would allow strasse.example, another domain.
+        got = cli._base_url_guard_allowlists("127.0.0.1", "https://straße.example")
+        assert got["allowed_hosts"][-1] == "xn--strae-oqa.example"
+        assert got["allowed_origins"] == ["https://xn--strae-oqa.example"]
+
     @pytest.mark.parametrize(
         "base",
         [

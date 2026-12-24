@@ -1,6 +1,6 @@
 """Build and run the server, then end with PASS or FAIL evidence (the project's /verify skill).
 
-    uv run --frozen --extra dev python scripts/verify.py            # offline: free, no network
+    uv run --frozen --extra dev python scripts/verify.py            # offline: free, no instance
     uv run --frozen --extra dev python scripts/verify.py --live     # also a live instance
     uv run --frozen --extra dev python scripts/verify.py --evals    # also the behaviour evals
 
@@ -972,14 +972,21 @@ def read_private_names(text: str) -> Tuple[List[str], List[str]]:
 def name_hits(
     items: Iterable[Tuple[str, bytes]], names: Sequence[str]
 ) -> Dict[str, int]:
-    """Path -> number of name occurrences, for the paths that have any."""
+    """Path -> number of name occurrences in the path and the body, if any."""
     hits: Dict[str, int] = {}
     for path, body in items:
-        text = body.decode("utf-8", "replace").lower()
+        text = path.lower() + "\n" + body.decode("utf-8", "replace").lower()
         count = sum(text.count(name) for name in names)
         if count:
             hits[path] = count
     return hits
+
+
+def without_names(path: str, names: Sequence[str]) -> str:
+    """The path as it may be printed: a listed name in it becomes a placeholder."""
+    for name in sorted(names, key=len, reverse=True):
+        path = re.sub(re.escape(name), "<private>", path, flags=re.IGNORECASE)
+    return path
 
 
 def tracked_files() -> Iterator[Tuple[str, bytes]]:
@@ -1009,8 +1016,9 @@ def private_name_report(
     found = {**bad_tree, **built}
     if not found:
         return True, evidence, ""
-    where = ", ".join(sorted(found))
-    output = "\n".join(f"{p}: {n} hits" for p, n in sorted(found.items()))
+    shown = [(without_names(p, names), n) for p, n in sorted(found.items())]
+    where = ", ".join(p for p, _ in shown)
+    output = "\n".join(f"{p}: {n} hits" for p, n in shown)
     return False, f"{evidence}: {where}", output
 
 
