@@ -139,8 +139,10 @@ the host and origin of `--mcp-base-url` (`MCP_BASE_URL`) on its own, and logs
 that it does, so set the base URL to the public address (with static tokens
 too). For further names set `FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`
 (a JSON list; `*` patterns work). A browser client served from another origin
-(an inspector page, a web app) needs that page's origin in
-`FASTMCP_HTTP_ALLOWED_ORIGINS='["https://app.example.com"]'`, base URL or not.
+(a web app, or a local page that uses the public name) needs that page's origin in
+`FASTMCP_HTTP_ALLOWED_ORIGINS='["https://app.example.com"]'`, base URL or not. A
+page on another `localhost` port that connects to the loopback address itself
+passes this check.
 The server logs the first refused host. A `0.0.0.0` bind, as in the Docker image,
 is not checked.
 

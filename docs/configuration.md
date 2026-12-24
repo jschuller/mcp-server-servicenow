@@ -178,7 +178,7 @@ All settings can be passed as CLI args or environment variables. See `.env.examp
 | `MCP_TRANSPORT` | `--transport` | `stdio` (default) or `streamable-http` |
 | `MCP_HOST` | `--host` | HTTP bind address (default: `127.0.0.1`; set `0.0.0.0` to listen on all interfaces) |
 | `FASTMCP_HTTP_ALLOWED_HOSTS` | — | Extra `Host` names a loopback HTTP bind accepts, as a JSON list (`["mcp.example.com"]`). Needed only for public names other than `--mcp-base-url`'s host, which is accepted on its own; without it such requests get 421. Read by FastMCP |
-| `FASTMCP_HTTP_ALLOWED_ORIGINS` | — | Extra browser origins a loopback HTTP bind accepts, as a JSON list (`["https://app.example.com"]`): a browser client served from another origin than the base URL gets 403 without it. Read by FastMCP |
+| `FASTMCP_HTTP_ALLOWED_ORIGINS` | — | Extra browser origins a loopback HTTP bind accepts, as a JSON list (`["https://app.example.com"]`): a browser client served from another origin than the base URL gets 403 without it, except a page on another `localhost` port that connects to the loopback address itself. Read by FastMCP |
 | `PORT` | `--port` | HTTP port (default: 8080) |
 | `MCP_STATIC_TOKENS` | `--mcp-static-tokens` | Comma-separated static bearer tokens for MCP endpoint auth (CI/CD), each `token` or `name:token`; the name (letters, digits, `.`, `_`, `-`; up to 32) is what the audit log records as `user` (default `static-client-<position>`). A token must not contain `,`, and an unnamed one must not contain `:` (startup warns when an entry has a `:` but no valid name). Under 32 characters logs a warning; a repeated token or name stops startup |
 | `MCP_OAUTH_CLIENT_ID` | `--mcp-oauth-client-id` | SN OAuth app client ID for MCP endpoint auth |

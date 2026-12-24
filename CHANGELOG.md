@@ -9,14 +9,21 @@
   and a browser-style `Origin` that is not the server's own with 403, OAuth metadata and
   callback routes included. The host and origin of `--mcp-base-url` (`MCP_BASE_URL`) are
   accepted automatically, so a deployment behind a tunnel or reverse proxy that sets it keeps
-  working for clients that send no `Origin` or that run on the base URL's origin.
+  working for clients that send no `Origin` or that run on the base URL's origin (for a base
+  URL that is an IPv6 address, FastMCP can match the host but not the origin).
   **Breaking for a tunnel or reverse proxy in front of a `127.0.0.1` listener without
   `--mcp-base-url`:** set `--mcp-base-url` to the public URL (static tokens too), or add the public
   name to `FASTMCP_HTTP_ALLOWED_HOSTS` (a JSON list, for example `["mcp.example.com"]`); the
   server logs the first refused host. **Breaking for a browser client served from another
-  origin** (an inspector page, a web app), base URL or not: add that page's origin to
-  `FASTMCP_HTTP_ALLOWED_ORIGINS`. A server bound to `0.0.0.0`, as in the Docker image, is not
+  origin** (a web app, or a local page that uses the public name), base URL or not: add that page's
+  origin to `FASTMCP_HTTP_ALLOWED_ORIGINS`. A page on another `localhost` port that connects to the
+  loopback address itself passes this check. A server bound to `0.0.0.0`, as in the Docker image, is not
   checked.
+- **A `servicenow://schema/{table_name}` read can no longer skip the table-name check.** A URI
+  with a `/` in its query string (`servicenow://schema/<text>?z=/`) got past it, so other query
+  text, `javascript:` expressions included, reached the two dictionary queries behind the
+  resource. The reads stayed GET-only, as the configured identity. The check now runs on the
+  decoded name that the query uses. 0.9.3 is affected.
 - **This server's error text, its log lines and its audit line quote no response body, on any
   transport.** An error used to carry up to 500 characters of a non-OK response body and the
   first 200 characters of a 200 response that was not valid JSON, in the tool result and in the
@@ -70,12 +77,13 @@
   `sys_id`, field name, field list, `order_by`, `state` or other identifier argument gives its
   length (`Invalid fields (22 characters): …`) instead of the value. The tool error the client
   gets says the same.
-- **The audit line's other fields hold no refused value either.** A table name, `sys_id` or
+- **A refused identifier is no longer in the audit line's other fields either.** A table name, `sys_id` or
   `update_set_sys_id` the server refuses as malformed is left out of the line instead of logged
   as sent, and a refused `servicenow://schema/…` read is logged as
-  `servicenow://schema/{table_name}`. So a denied call's line no longer says which table or
-  record was attempted. `limit` is logged as the number the tool uses (`"20"` and `20.0` as `20`),
-  or left out; it used to be logged as sent, at any length.
+  `servicenow://schema/{table_name}`. So the line of a call denied for a
+  malformed table name or id no longer shows that value. `limit` is logged as the number the tool uses (`"20"` and `20.0` as `20`),
+  or left out; it used to be logged as sent, at any length. A refused `query` is still logged in
+  its own field, masked and cut like any other.
 - **An answer of the wrong shape is named by its type, not shown.** A Table API answer whose
   `result` was not the object or list a tool expects (a string, a number, a list for one
   record) failed inside FastMCP with an error that quoted it. Now the tool says, for example,
@@ -157,7 +165,8 @@
 - **`/verify` for this repository** (`.claude/skills/verify/SKILL.md`, `scripts/verify.py`): builds
   and runs the server instead of trusting the unit tests alone, prints one PASS or FAIL line per
   check with its evidence, and ends with one `VERIFY: PASS` or `VERIFY: FAIL` line to paste. The
-  offline tier is free and contacts nothing: ruff, mypy, the unit suite, contract and eval-mock
+  offline tier is free and contacts no instance (building the package may download
+  `hatchling` from PyPI): ruff, mypy, the unit suite, contract and eval-mock
   drift, the real CLI started over stdio, and `get_table_schema` on `change_request` (real
   dictionary rows, reference links as the Table API sends them), which must stay under the 10,000
   characters ServiceNow's StarShell harness keeps of a tool result and still name
@@ -175,8 +184,9 @@
 
 ### Changed
 - **The sdist is built from an allowlist** (`only-include` in `pyproject.toml`) instead of an
-  exclude list, so a new file in the repository stays off PyPI unless it is named there. The
-  0.9.4 sdist holds the same files as before this change. `/verify` gains `dist-files`, which
+  exclude list, so a new file in the repository stays off PyPI unless it is named there. Compared
+  with 0.9.3, the sdist no longer holds `RELEASING.md` and adds `scripts/contract.py` and
+  `scripts/verify.py`. `/verify` gains `dist-files`, which
   builds the sdist and the wheel and compares their file lists with `scripts/dist-files.txt`,
   and `private-names`, which searches the tree and the built files for names on a private list
   kept outside the repository (SKIP without the list).
@@ -257,6 +267,9 @@
   your own plugin to get the new text.
 
 ### Fixed
+- `--check` reads the HTTP status of a failed probe instead of searching the message for "401" or
+  "403", which a record ID or a transaction ID can contain. Its aggregate line now says that a
+  count can include rows the identity can't read; it used to say that results follow table ACLs.
 - **`servicenow-cmdb` 2.2.1: the ownership bands match Otto for CMDB's current documentation.** The
   defaults are Poor below 40%, Average from 40% to below 60% and Healthy from 60% (they were
   documented as 40, 60 and 80). Workflow 7 also says that Otto fails a CI with an inactive owner or

@@ -12,6 +12,7 @@ from typing import Any, List, Optional
 from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
+from pydantic import AnyHttpUrl
 
 from servicenow_mcp.utils.config import (
     DEFAULT_API_KEY_HEADER,
@@ -557,7 +558,8 @@ def _is_loopback_bind(host: str) -> bool:
 def _base_url_host(base_url: str) -> Optional[str]:
     """The host of an http(s) base URL as clients send it, or None.
 
-    Clients send an internationalised name in its ASCII (punycode) form. A host
+    Clients send an internationalised name in its ASCII (punycode) form, taken
+    here from the parser that also builds the OAuth URLs. A host
     with '*' gives None: FastMCP matches its lists as patterns, so a URL must
     never widen them.
     """
@@ -570,9 +572,10 @@ def _base_url_host(base_url: str) -> Optional[str]:
     if "*" in parts.hostname:
         return None
     try:
-        return parts.hostname.encode("idna").decode("ascii")
-    except UnicodeError:
+        name = (AnyHttpUrl(base_url).host or "").strip("[]")
+    except ValueError:
         return None
+    return name if name and "*" not in name else None
 
 
 def _base_url_guard_allowlists(host: str, base_url: Optional[str]) -> dict:

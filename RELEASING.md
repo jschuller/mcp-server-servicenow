@@ -123,8 +123,10 @@ the release (see Failure modes).
      prompt must appear before the write tool runs.
    - Claude Desktop: point `claude_desktop_config.json` at the local build;
      a read and a scratch update work.
-   - Plugin: `claude --plugin-dir .` with only `SERVICENOW_INSTANCE_URL/USERNAME/PASSWORD`
-     set must start (the `${VAR:-default}` passthrough check).
+   - Plugin: `uv build`, then `UV_FIND_LINKS="$PWD/dist" command claude --plugin-dir .` with only
+     `SERVICENOW_INSTANCE_URL/USERNAME/PASSWORD` set must start (the `${VAR:-default}`
+     passthrough check). The plugin pins the new version, which is not on PyPI yet, so `uvx`
+     takes it from the local build.
    - Plugin directory rules (kept true whether or not the plugin is submitted). Validate a
      clean export, not the checkout: the directory sees only committed files, and a checkout
      holds untracked ones (`.mcp.json`, `.DS_Store`) that would fail the check.
@@ -169,7 +171,12 @@ the release (see Failure modes).
      environment and run with `uv run --frozen --isolated --group mlflow python …`; the
      server address and login are in the maintainer's private notes.
 
-4. Push the release branch, open the PR and wait for CI green — the test matrix
+4. Check that main can fast-forward to the release branch. This must print `ok`:
+   `git fetch origin && git merge-base --is-ancestor origin/main HEAD && echo ok`.
+   If it does not, merge main into the release branch and run the checks again: a PR that
+   conflicts with main gets no CI run, and the last step below would be refused after PyPI
+   already has the version.
+5. Push the release branch, open the PR and wait for CI green — the test matrix
    (3.11–3.14) plus the `package` job (version consistency, `uv lock --check`,
    build + twine).
 
