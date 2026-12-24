@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added
+- **The steps of a Flow Designer flow are readable.** Flow Designer stores the inputs of a flow's
+  trigger, actions, logic and subflows as compressed text, so a model could list the steps and not
+  say what they do. `list_records` and `get_record` now return them as `{"decoded": …, "note": …}`
+  for `sys_hub_trigger_instance_v2.trigger_inputs`, `sys_hub_action_instance_v2.values`,
+  `sys_hub_flow_logic_instance_v2.values` and `sys_hub_sub_flow_instance_v2.subflow_inputs`. The
+  view leaves out each input's definition and empty settings, and it is read-only: change a flow in
+  Flow Designer. A value that can't be decoded, or that is over 1 MB decoded, stays as it was.
+  **If your code decodes these fields itself**, it now gets an object instead of the text.
+
+### Changed
+- **A 403 on a write to an access rule says what is missing.** Creating, changing or deleting
+  `sys_security_acl` or `sys_security_acl_role` needs a session elevated to `security_admin`, so an
+  admin is refused too. The error says so, and that this server does not elevate.
+
 ## [0.9.4] - 2026-12-24
 
 Service Catalog orders, safer errors and requests, compact table schemas with field search and
