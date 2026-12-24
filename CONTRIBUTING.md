@@ -25,6 +25,10 @@ mypy src/
    Or run every offline check at once, with the server started for real over stdio:
    `uv run --frozen --extra dev python scripts/verify.py` (`/verify` in Claude Code). It ends with
    one `VERIFY: PASS` or `VERIFY: FAIL` line; `--live` adds a live instance ([docs/testing.md](docs/testing.md)).
+   A file reaches the sdist only when `only-include` in `pyproject.toml` names it. When the built
+   files change on purpose, run `scripts/verify.py --write-dist-files` and commit
+   `scripts/dist-files.txt`. `private-names` needs the maintainer's private list and shows SKIP
+   without it.
 
 4. Open a pull request
 
@@ -58,7 +62,7 @@ def my_tool(
 7. Add a schema test in `tests/test_tools.py`
 8. Update the counts in prose (`grep -rnE "[0-9]+ (read-only |write )?tools" README.md docs RELEASING.md .github src/servicenow_mcp/__init__.py scripts`), the tables in `README.md` and `docs/tools.md`, and the roles table in `docs/tools.md`
 9. Refresh the eval mocks: `mcp-server-servicenow --eval-mocks .` and each `examples/*` plugin (CI fails on a stale `_tools.json`)
-10. Regenerate the contract: `uv run --frozen --extra dev python scripts/contract.py --write` rewrites `docs/contract.json` and the generated block at the end of `docs/tools.md` (`tests/test_contract.py` fails until you do). Read that diff before you commit: it is exactly what clients will receive, the description the model reads included
+10. Regenerate the contract: `uv run --frozen --extra dev python scripts/contract.py --write` rewrites `docs/contract.json` and the generated block at the end of `docs/tools.md` (`tests/test_contract.py` fails until you do). Read that diff before you commit: it is exactly what clients will receive, the description the model reads included. The snapshot also records what the server negotiates (`negotiation`: the protocol version, the capabilities and extensions and the server name, for `server/discover` and for the `initialize` handshake), so a change there shows in the same diff
 
 ## Running Integration Tests
 
@@ -70,7 +74,7 @@ SERVICENOW_USERNAME=mcp.integration SERVICENOW_PASSWORD=... \
 python -m pytest tests/integration/ -v
 
 # End-to-end over stdio, both protocol eras (the readonly profile changes nothing)
-python scripts/stdio_smoke.py --profile readonly --expect-tools 13
+python scripts/stdio_smoke.py --profile readonly --expect-tools 14
 ```
 
 Which identities to test with, how many tools each should list and which refusals to expect: [docs/testing.md](docs/testing.md).

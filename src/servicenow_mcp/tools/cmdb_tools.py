@@ -21,8 +21,10 @@ from servicenow_mcp.tools.table_tools import (
     list_warning,
     query_field_names,
     response_format_params,
+    saved_record,
 )
 from servicenow_mcp.utils.http import build_url, parse_json_response, result_rows
+from servicenow_mcp.utils.records import record_result
 
 logger = logging.getLogger(__name__)
 
@@ -92,8 +94,7 @@ def get_ci(
     url = build_url(config.api_url, "table", class_name, sys_id)
     params = display_value_params(display_value)
     response = make_sn_request("GET", url, config.timeout, params=params or None)
-    data = parse_json_response(response, url)
-    return data.get("result", {})
+    return record_result(parse_json_response(response, url))
 
 
 @mcp.tool(tags={"write", "cmdb"}, annotations=annotations.CREATE)
@@ -109,9 +110,8 @@ def create_ci(
 
     url = build_url(config.api_url, "table", class_name)
     response = make_sn_request("POST", url, config.timeout, json_data=data)
-    resp_data = parse_json_response(response, url)
-    result = resp_data.get("result", {})
-    return {"sys_id": result.get("sys_id"), "record": result}
+    result = record_result(parse_json_response(response, url))
+    return saved_record(class_name, data, result)
 
 
 @mcp.tool(tags={"write", "cmdb"}, annotations=annotations.UPDATE)
@@ -125,9 +125,8 @@ def update_ci(
 
     url = build_url(config.api_url, "table", class_name, sys_id)
     response = make_sn_request("PATCH", url, config.timeout, json_data=data)
-    resp_data = parse_json_response(response, url)
-    result = resp_data.get("result", {})
-    return {"sys_id": result.get("sys_id"), "record": result}
+    result = record_result(parse_json_response(response, url))
+    return saved_record(class_name, data, result)
 
 
 @mcp.tool(tags={"read", "cmdb"}, annotations=annotations.READ)

@@ -1,14 +1,20 @@
 """Build and run the server, then end with PASS or FAIL evidence (the project's /verify skill).
 
-    uv run --frozen --extra dev python scripts/verify.py            # offline: free, no network
+    uv run --frozen --extra dev python scripts/verify.py            # offline: free, no instance
     uv run --frozen --extra dev python scripts/verify.py --live     # also a live instance
     uv run --frozen --extra dev python scripts/verify.py --evals    # also the behaviour evals
 
-Offline (always): lint, types, unit-tests, contract, eval-mocks, app-stdio and result-size.
+Offline (always): lint, types, unit-tests, contract, eval-mocks, skills, app-stdio, result-size,
+dist-files and private-names.
 No instance is contacted: the app starts against an instance under .invalid with dummy
 credentials, and result-size answers get_table_schema from
 tests/fixtures/sys_dictionary_change_request.json, with reference fields as the Table API
-sends them. A .env file is never read, and SERVICENOW_* and MCP_* variables are removed from
+sends them. dist-files builds the sdist and the wheel (uv build) and compares their file lists
+with scripts/dist-files.txt; after an intended change, --write-dist-files rewrites that list.
+private-names searches the tracked files and the built sdist and wheel for the names in a list
+kept outside the repository (VERIFY_PRIVATE_NAMES, else ~/.config/mcp-server-servicenow/
+private-names.txt; one name per line, "allow <glob>" exempts tracked paths). It prints counts
+and paths, never a name, and SKIP when there is no list. A .env file is never read, and SERVICENOW_* and MCP_* variables are removed from
 the environment of these checks.
 
 --live reads SERVICENOW_INSTANCE_URL and the credentials from the environment only, never
@@ -19,25 +25,30 @@ prints has the instance and the credential values replaced by placeholders.
 --evals runs the behaviour-eval line from RELEASING.md with a 5 USD ceiling; it spends model
 usage, so run it only when asked.
 
-Output: one "PASS|FAIL <check> (<secs>s) - <evidence>" line per check (every check runs, even
-after a failure), then the last 30 lines of each failing check's output, then one verdict line:
-"VERIFY: PASS|FAIL - scripts/verify.py (<tiers>) - <passed>/<total> checks[; failed: <names>]".
-The exit code is 0 only for PASS.
+Output: one "PASS|FAIL|SKIP <check> (<secs>s) - <evidence>" line per check (every check runs,
+even after a failure), then the last 30 lines of each failing check's output, then one verdict
+line: "VERIFY: PASS|FAIL - scripts/verify.py (<tiers>) - <passed>/<run> checks[; failed:
+<names>][; skipped: <names>]". A skipped check neither passes nor fails. The exit code is 0
+only for PASS.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import atexit
+import fnmatch
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import traceback
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import (
@@ -45,6 +56,8 @@ from typing import (
     Awaitable,
     Callable,
     Dict,
+    Iterable,
+    Iterator,
     List,
     Mapping,
     Optional,
@@ -68,6 +81,11 @@ SIZE_FIELD = "task_effective_number"
 SIZE_FIXTURE = REPO / "tests" / "fixtures" / "sys_dictionary_change_request.json"
 FAKE_INSTANCE = "https://example.service-now.com"
 OFFLINE_INSTANCE = "https://verify.invalid"
+# The files the sdist and the wheel must hold, version-free ("sdist <path>", "wheel <path>").
+DIST_FILES = REPO / "scripts" / "dist-files.txt"
+# Names that must not reach the public repository or PyPI. The list itself stays private.
+PRIVATE_NAMES_ENV = "VERIFY_PRIVATE_NAMES"
+PRIVATE_NAMES_DEFAULT = "~/.config/mcp-server-servicenow/private-names.txt"
 
 CREDENTIAL_SETS = (
     ("SERVICENOW_API_KEY",),
@@ -109,6 +127,11 @@ class Check:
     evidence: str
     output: str = ""
     report: str = ""  # printed after the list whether or not the check passed
+    skipped: bool = False  # could not run here (SKIP): neither passed nor failed
+
+
+class Skip(Exception):
+    """Raised by a check that cannot run here; its message is the evidence."""
 
 
 # --- the evidence block -------------------------------------------------------------------
@@ -121,25 +144,30 @@ def one_line(text: str, limit: int = 400) -> str:
 
 
 def check_line(check: Check) -> str:
-    status = "PASS" if check.passed else "FAIL"
+    status = "SKIP" if check.skipped else "PASS" if check.passed else "FAIL"
     return f"{status} {check.name} ({check.seconds:.1f}s) - {one_line(check.evidence)}"
 
 
 def verdict_line(checks: Sequence[Check], tiers: Sequence[str]) -> str:
-    failed = [c.name for c in checks if not c.passed]
-    status = "PASS" if checks and not failed else "FAIL"
+    ran = [c for c in checks if not c.skipped]
+    failed = [c.name for c in ran if not c.passed]
+    skipped = [c.name for c in checks if c.skipped]
+    status = "PASS" if ran and not failed else "FAIL"
     line = (
         f"VERIFY: {status} - {SCRIPT} ({'+'.join(tiers)}) - "
-        f"{len(checks) - len(failed)}/{len(checks)} checks"
+        f"{len(ran) - len(failed)}/{len(ran)} checks"
     )
     if failed:
         line += "; failed: " + ", ".join(failed)
+    if skipped:
+        line += "; skipped: " + ", ".join(skipped)
     return line
 
 
 def exit_code(checks: Sequence[Check]) -> int:
-    """0 only when at least one check ran and every check passed."""
-    return 0 if checks and all(c.passed for c in checks) else 1
+    """0 only when at least one check ran and every check that ran passed."""
+    ran = [c for c in checks if not c.skipped]
+    return 0 if ran and all(c.passed for c in ran) else 1
 
 
 def tail(text: str, lines: int = TAIL_LINES) -> str:
@@ -580,6 +608,7 @@ async def offline_schema_call(fake: FakeTableAPI) -> Tuple[str, bool]:
         )
     )
     import servicenow_mcp.resources  # noqa: F401  (registers resources and skills)
+    import servicenow_mcp.tools.catalog_tools  # noqa: F401
     import servicenow_mcp.tools.cmdb_tools  # noqa: F401
     import servicenow_mcp.tools.system_tools  # noqa: F401
     import servicenow_mcp.tools.table_tools  # noqa: F401
@@ -827,6 +856,185 @@ def check_result_size() -> Outcome:
 # --- live checks --------------------------------------------------------------------------
 
 
+# --- what ships: the built files and the private names --------------------------------------
+
+_BUILD: Dict[str, Path] = {}
+
+
+def built_dists() -> Tuple[Path, Path]:
+    """Build the sdist and the wheel once per run (uv build, in a temporary folder)."""
+    if "dir" not in _BUILD:
+        out = Path(tempfile.mkdtemp(prefix="verify-dist-"))
+        atexit.register(shutil.rmtree, out, True)
+        code, text = run(
+            ["uv", "build", "--out-dir", str(out)],
+            timeout=600,
+            env=scrubbed_env(os.environ),
+        )
+        if code:
+            shutil.rmtree(out, ignore_errors=True)
+            raise RuntimeError(f"uv build failed: {last_line(text)}")
+        _BUILD["dir"] = out
+    out = _BUILD["dir"]
+    sdists, wheels = sorted(out.glob("*.tar.gz")), sorted(out.glob("*.whl"))
+    if len(sdists) != 1 or len(wheels) != 1:
+        raise RuntimeError(f"uv build made {len(sdists)} sdists, {len(wheels)} wheels")
+    return sdists[0], wheels[0]
+
+
+def dist_contents(sdist: Path, wheel: Path) -> Iterator[Tuple[str, bytes]]:
+    """("sdist <path>" | "wheel <path>", bytes) for every file, without the version.
+
+    The sdist's top folder (name-version/) is dropped, and the wheel's name-version.dist-info/
+    becomes <dist-info>/, so the list does not change with a version bump.
+    """
+    with tarfile.open(sdist) as tar:
+        for member in tar.getmembers():
+            if member.isfile():
+                data = tar.extractfile(member)
+                body = data.read() if data else b""
+                yield "sdist " + member.name.split("/", 1)[-1], body
+    with zipfile.ZipFile(wheel) as whl:
+        for name in whl.namelist():
+            if name.endswith("/"):
+                continue
+            top, _, rest = name.partition("/")
+            path = f"<dist-info>/{rest}" if top.endswith(".dist-info") else name
+            yield "wheel " + path, whl.read(name)
+
+
+def read_dist_files(path: Path) -> List[str]:
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    return sorted(
+        s for s in (line.strip() for line in lines) if s and not s.startswith("#")
+    )
+
+
+DIST_FILES_HEADER = """\
+# The files the sdist and the wheel hold, version-free: "sdist <path>" or "wheel <path>".
+# /verify's dist-files check builds both and compares them with this list, so a file that
+# starts shipping (or stops) shows up in review. The sdist is an allowlist
+# (pyproject.toml, [tool.hatch.build.targets.sdist] only-include). After an intended change:
+#   uv run --frozen --extra dev python scripts/verify.py --write-dist-files
+"""
+
+
+def write_dist_files() -> int:
+    names = sorted(name for name, _ in dist_contents(*built_dists()))
+    DIST_FILES.write_text(DIST_FILES_HEADER + "\n".join(names) + "\n", encoding="utf-8")
+    print(f"wrote {DIST_FILES.relative_to(REPO)}: {len(names)} files")
+    return 0
+
+
+def compare_dist_files(actual: Sequence[str], expected: Sequence[str]) -> Outcome:
+    counts = ", ".join(
+        f"{kind} {sum(1 for a in actual if a.startswith(kind + ' '))} files"
+        for kind in ("sdist", "wheel")
+    )
+    listed = DIST_FILES.relative_to(REPO)
+    added = sorted(set(actual) - set(expected))
+    removed = sorted(set(expected) - set(actual))
+    if not added and not removed:
+        return True, f"{counts}; match {listed}", ""
+    parts = []
+    if added:
+        parts.append(f"built but not listed: {', '.join(added)}")
+    if removed:
+        parts.append(f"listed but not built: {', '.join(removed)}")
+    hint = f"intended? run scripts/verify.py --write-dist-files and commit {listed}"
+    output = "\n".join([f"+ {a}" for a in added] + [f"- {r}" for r in removed] + [hint])
+    return False, f"{counts}; " + "; ".join(parts), output
+
+
+def check_dist_files() -> Outcome:
+    actual = sorted(name for name, _ in dist_contents(*built_dists()))
+    return compare_dist_files(actual, read_dist_files(DIST_FILES))
+
+
+def private_names_path(env: Mapping[str, str]) -> Path:
+    return Path(env.get(PRIVATE_NAMES_ENV) or PRIVATE_NAMES_DEFAULT).expanduser()
+
+
+def read_private_names(text: str) -> Tuple[List[str], List[str]]:
+    """(names, allowed path globs) from the private list; names are matched case-blind."""
+    names: List[str] = []
+    allowed: List[str] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("allow "):
+            allowed.append(line[len("allow ") :].strip())
+        else:
+            names.append(line.lower())
+    return names, allowed
+
+
+def name_hits(
+    items: Iterable[Tuple[str, bytes]], names: Sequence[str]
+) -> Dict[str, int]:
+    """Path -> number of name occurrences in the path and the body, if any."""
+    hits: Dict[str, int] = {}
+    for path, body in items:
+        text = path.lower() + "\n" + body.decode("utf-8", "replace").lower()
+        count = sum(text.count(name) for name in names)
+        if count:
+            hits[path] = count
+    return hits
+
+
+def without_names(path: str, names: Sequence[str]) -> str:
+    """The path as it may be printed: a listed name in it becomes a placeholder."""
+    for name in sorted(names, key=len, reverse=True):
+        path = re.sub(re.escape(name), "<private>", path, flags=re.IGNORECASE)
+    return path
+
+
+def tracked_files() -> Iterator[Tuple[str, bytes]]:
+    code, out = run(["git", "ls-files", "-z"], timeout=60)
+    if code:
+        raise RuntimeError(f"git ls-files failed: {last_line(out)}")
+    for rel in filter(None, out.split("\0")):
+        path = REPO / rel
+        if path.is_file() and not path.is_symlink():
+            yield rel, path.read_bytes()
+
+
+def private_name_report(
+    names: Sequence[str],
+    allowed: Sequence[str],
+    tree: Mapping[str, int],
+    built: Mapping[str, int],
+) -> Outcome:
+    """The verdict from hit counts alone: no name is ever part of the evidence or output."""
+    exempt = sorted(p for p in tree if any(fnmatch.fnmatch(p, g) for g in allowed))
+    bad_tree = {p: n for p, n in tree.items() if p not in exempt}
+    evidence = (
+        f"{len(names)} private names; tracked files: {sum(bad_tree.values())} hits in "
+        f"{len(bad_tree)} files ({len(exempt)} allowed files skipped); built sdist and "
+        f"wheel: {sum(built.values())} hits in {len(built)} files"
+    )
+    found = {**bad_tree, **built}
+    if not found:
+        return True, evidence, ""
+    shown = [(without_names(p, names), n) for p, n in sorted(found.items())]
+    where = ", ".join(p for p, _ in shown)
+    output = "\n".join(f"{p}: {n} hits" for p, n in shown)
+    return False, f"{evidence}: {where}", output
+
+
+def check_private_names() -> Outcome:
+    path = private_names_path(os.environ)
+    if not path.is_file():
+        raise Skip(f"no private list ({PRIVATE_NAMES_ENV}, or {PRIVATE_NAMES_DEFAULT})")
+    names, allowed = read_private_names(path.read_text(encoding="utf-8"))
+    if not names:
+        raise Skip("the private list holds no names")
+    tree = name_hits(tracked_files(), names)
+    built = name_hits(dist_contents(*built_dists()), names)
+    return private_name_report(names, allowed, tree, built)
+
+
 def failure_tail(text: str, redact: Callable[[str], str], chars: int = 1500) -> str:
     """The end of a failing result, redacted first: a value cut in half by the slice would escape redaction."""
     return redact(text)[-chars:]
@@ -916,6 +1124,8 @@ def run_check(name: str, fn: Callable[[], Outcome]) -> Check:
     started = time.monotonic()
     try:
         passed, evidence, output = fn()
+    except Skip as skip:
+        return Check(name, True, time.monotonic() - started, str(skip), skipped=True)
     except Exception as exc:
         passed, evidence = False, f"error: {type(exc).__name__}: {exc}"
         output = traceback.format_exc()
@@ -936,7 +1146,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         action="store_true",
         help="also run the behaviour evals (spends model usage, 5 USD ceiling)",
     )
+    parser.add_argument(
+        "--write-dist-files",
+        action="store_true",
+        help=f"build the sdist and wheel, rewrite {DIST_FILES.relative_to(REPO)} and stop",
+    )
     args = parser.parse_args(argv)
+    if args.write_dist_files:
+        return write_dist_files()
 
     plan: List[Tuple[str, Callable[[], Outcome]]] = [
         ("lint", check_lint),
@@ -947,6 +1164,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         ("skills", check_skills),
         ("app-stdio", check_app_stdio),
         ("result-size", check_result_size),
+        ("dist-files", check_dist_files),
+        ("private-names", check_private_names),
     ]
     tiers = ["offline"]
     if args.live:

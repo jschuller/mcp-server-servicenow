@@ -1,6 +1,7 @@
 """CLI entry point for the ServiceNow MCP server."""
 
 import argparse
+import ipaddress
 import json
 import logging
 import os
@@ -11,9 +12,12 @@ from typing import Any, List, Optional
 from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
+from pydantic import AnyHttpUrl
 
 from servicenow_mcp.utils.config import (
     DEFAULT_API_KEY_HEADER,
+    HEADER_NAME,
+    header_value_problem,
     AuthConfig,
     AuthType,
     BasicAuthConfig,
@@ -89,6 +93,12 @@ def parse_args() -> argparse.Namespace:
         "--debug",
         action="store_true",
         default=_env_bool("SERVICENOW_DEBUG", False),
+        help=(
+            "Debug logging for troubleshooting. The HTTP libraries then log every "
+            "request line with its full query string (filter values included) and "
+            "parts of a malformed answer: do not use it with data you would not "
+            "put in a log"
+        ),
     )
     parser.add_argument(
         "--timeout",
@@ -207,7 +217,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--mcp-base-url",
         default=_env_str("MCP_BASE_URL"),
-        help="Public URL of this MCP server (e.g. https://my-server.run.app)",
+        help="Public URL of this MCP server (e.g. https://my-server.run.app); "
+        "on a loopback bind its host also passes FastMCP's Host check",
     )
     parser.add_argument(
         "--mcp-static-tokens",
@@ -295,7 +306,7 @@ def _skills_enabled(args: argparse.Namespace) -> bool:
     if value is None:
         raise ValueError(
             "SERVICENOW_SKILLS (--skills) must be 'on' or 'off' "
-            f"(got a value of {len(raw)} characters)"
+            f"(got a value of {len(raw)} character{'' if len(raw) == 1 else 's'})"
         )
     return value
 
@@ -330,6 +341,21 @@ def normalize_instance_url(raw: str) -> str:
         host = f"{host}.service-now.com"
     port = f":{parts.port}" if parts.port else ""
     return f"{parts.scheme.lower()}://{host}{port}"
+
+
+# Loggers of the HTTP libraries, and the level each gets unless --debug is on.
+# At their own defaults they print request lines: urllib3 warns "Failed to
+# parse headers (url=...?sysparm_query=...)" with the unparsed bytes of a
+# malformed answer, and httpx2 logs "HTTP Request: GET <url with its query>"
+# at INFO for every token check in OAuth-proxy mode. Neither says anything at
+# the level set here that names a URL.
+LIBRARY_LOG_LEVELS = {"urllib3": logging.ERROR, "httpx2": logging.WARNING}
+
+
+def configure_library_logging(debug: bool) -> None:
+    """Keep the HTTP libraries from logging request lines, unless ``--debug``."""
+    for name, level in LIBRARY_LOG_LEVELS.items():
+        logging.getLogger(name).setLevel(logging.NOTSET if debug else level)
 
 
 def create_config(
@@ -402,6 +428,18 @@ def create_config(
     elif auth_type == AuthType.API_KEY:
         if not args.api_key:
             raise ValueError("API key required for api_key auth")
+        # requests refuses such a header too, with an error that quotes it.
+        problem = header_value_problem(args.api_key)
+        if problem:
+            raise ValueError(
+                f"SERVICENOW_API_KEY (--api-key) holds {problem}; set it again "
+                "without it (the value is not shown)"
+            )
+        if not HEADER_NAME.match(args.api_key_header or ""):
+            raise ValueError(
+                "SERVICENOW_API_KEY_HEADER (--api-key-header) is not a valid HTTP "
+                "header name"
+            )
         auth_config = AuthConfig(
             type=auth_type,
             api_key=ApiKeyConfig(api_key=args.api_key, header_name=args.api_key_header),
@@ -504,6 +542,77 @@ def _warn_writes_over_http(static_tokens: dict[str, dict[str, Any]] | None) -> N
         "snc_read_only identity unless callers need to write.",
         shared,
     )
+
+
+def _is_loopback_bind(host: str) -> bool:
+    """True for a bind address that only this machine can reach."""
+    name = host.strip().strip("[]").lower()
+    if name == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
+def _base_url_host(base_url: str) -> Optional[str]:
+    """The host of an http(s) base URL as clients send it, or None.
+
+    Clients send an internationalised name in its ASCII (punycode) form, taken
+    here from the parser that also builds the OAuth URLs. A host
+    with '*' gives None: FastMCP matches its lists as patterns, so a URL must
+    never widen them.
+    """
+    try:
+        parts = urlsplit(base_url)
+    except ValueError:
+        return None  # e.g. unbalanced brackets: add nothing, never stop startup
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return None
+    if "*" in parts.hostname:
+        return None
+    try:
+        name = (AnyHttpUrl(base_url).host or "").strip("[]")
+    except ValueError:
+        return None
+    return name if name and "*" not in name else None
+
+
+def _base_url_guard_allowlists(host: str, base_url: Optional[str]) -> dict:
+    """Let the public URL named by --mcp-base-url through FastMCP's loopback guard.
+
+    FastMCP 4.2.9+ checks every HTTP request to a loopback bind: a Host other
+    than the bound address gets 421 and a browser Origin other than the
+    server's own gets 403 (DNS-rebinding protection). Behind a tunnel or a
+    reverse proxy the requests carry the public name that --mcp-base-url
+    already declares, so that host and its origin are added to FastMCP's lists.
+    An explicit list replaces FASTMCP_HTTP_ALLOWED_HOSTS / _ORIGINS instead of
+    adding to them, so those are merged in, with the bind address that FastMCP
+    itself adds. Nothing is passed for any other bind: FastMCP runs no Host or
+    Origin check there unless FASTMCP_HTTP_HOST_ORIGIN_PROTECTION turns it on,
+    and an operator who does that keeps their own lists.
+    """
+    if not base_url or not _is_loopback_bind(host):
+        return {}
+    import fastmcp
+
+    if fastmcp.settings.http_host_origin_protection is False:
+        return {}  # the operator turned the check off: nothing to add
+    public_host = _base_url_host(base_url)
+    if public_host is None:
+        return {}
+    parts = urlsplit(base_url)
+    try:
+        port = f":{parts.port}" if parts.port else ""
+    except ValueError:
+        return {}  # a malformed port: OAuth refuses it at startup; never fail here
+    hosts = [*(fastmcp.settings.http_allowed_hosts or []), host, public_host]
+    origin = f"{parts.scheme}://{public_host}{port}"
+    origins = [*(fastmcp.settings.http_allowed_origins or []), origin]
+    return {
+        "allowed_hosts": list(dict.fromkeys(hosts)),
+        "allowed_origins": list(dict.fromkeys(origins)),
+    }
 
 
 def _has_mcp_oauth(args: argparse.Namespace) -> bool:
@@ -615,6 +724,7 @@ def main() -> None:
 
         if args.debug:
             logging.getLogger().setLevel(logging.DEBUG)
+        configure_library_logging(args.debug)
 
         if getattr(args, "eval_mocks", None):
             sys.exit(run_eval_mocks(args.eval_mocks))
@@ -702,6 +812,7 @@ def main() -> None:
 
         # Import tool and resource modules to trigger @mcp.tool()/@mcp.resource() registration
         import servicenow_mcp.tools.table_tools  # noqa: F401
+        import servicenow_mcp.tools.catalog_tools  # noqa: F401
         import servicenow_mcp.tools.cmdb_tools  # noqa: F401
         import servicenow_mcp.tools.system_tools  # noqa: F401
         import servicenow_mcp.tools.update_set_tools  # noqa: F401
@@ -748,7 +859,18 @@ def main() -> None:
                     file=sys.stderr,
                 )
                 sys.exit(1)
-            mcp.run(transport=args.transport, host=args.host, port=args.port)
+            guard_lists = _base_url_guard_allowlists(args.host, args.mcp_base_url)
+            if guard_lists:
+                logger.info(
+                    "HTTP Host check: also accepting %s (from --mcp-base-url)",
+                    _base_url_host(args.mcp_base_url),
+                )
+            mcp.run(
+                transport=args.transport,
+                host=args.host,
+                port=args.port,
+                **guard_lists,
+            )
 
     except ValueError as e:
         logger.error(f"Configuration error: {e}")

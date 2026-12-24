@@ -111,7 +111,7 @@ The digest covers every file's path and content, so you can pin a skill: if anyt
 | A `.claude-plugin/marketplace.json` with keys other than `name`, `owner`, `description`, `version`, `metadata`, `plugins`, `$schema`; a `metadata.pluginRoot`; an entry with keys other than metadata, `source`, `category` and `tags` (no `strict`, no components); or a `source` that isn't a folder in the repository holding `.claude-plugin/plugin.json`. Plugins it lists are checked wherever they are | |
 | Eval case, grader or mock frontmatter that doesn't parse: `claude plugin eval` skips the file | |
 
-The reason is that `claude plugin eval` runs a plugin's hooks, agents and servers on the evaluator's machine, as the evaluator, and the skills' users run what the skills carry. A repository that passes with `--strict` declares nothing that runs except this server, and its skills are instructions only. The validator is a static check, not a sandbox: read what you run, and run unfamiliar suites in a container or CI runner. Pin the server (`mcp-server-servicenow==0.9.3`) in the wrapper and in the Action.
+The reason is that `claude plugin eval` runs a plugin's hooks, agents and servers on the evaluator's machine, as the evaluator, and the skills' users run what the skills carry. A repository that passes with `--strict` declares nothing that runs except this server, and its skills are instructions only. The validator is a static check, not a sandbox: read what you run, and run unfamiliar suites in a container or CI runner. Pin the server (`mcp-server-servicenow==0.9.4`) in the wrapper and in the Action.
 
 ## The eval kit
 
@@ -157,7 +157,7 @@ It never checks servicenow.com by HTTP, because the docs site answers 200 for pa
 - uses: jschuller/mcp-server-servicenow/actions/validate-skills@66ba9254971e36dad67d3c0f609d9161d29d0d1c # v0.9.0
   with:
     path: .                 # space-separated folders; . also checks the plugin wrapper
-    server-version: "0.9.3" # pin it; empty means the latest release
+    server-version: "0.9.4" # pin it; empty means the latest release
     strict: "true"
     citations: "true"
 ```
@@ -180,7 +180,7 @@ The action needs a release of mcp-server-servicenow that has `--validate-skills`
   - the guide.
 - **This server's own skills are not converted.** Namespacing them would change `skill://<name>/…`, and they are versioned with the tools they teach. They are the reference implementation of the profile and pass the validator in CI.
 - **Deferred: loading skills through the server.** The design is `--skills-dir DIR` / `SERVICENOW_SKILLS_DIR` (`--skills` / `SERVICENOW_SKILLS` is the on/off switch for the packaged skills):
-  - each folder becomes `add_provider(SkillsDirectoryProvider(DIR, supporting_files="resources"), namespace=<folder name>)` on FastMCP 4.1, served as `skill://<folder>/<skill>/SKILL.md`;
+  - each folder is served by one `SkillsDirectoryProvider` (FastMCP 4.2's `fastmcp.skills.provider`) over a root that holds it as `<folder>/<skill>/`, so it appears as `skill://<folder>/<skill>/SKILL.md` and in `skills/list` (a provider namespace would hide it from `skills/list`: FastMCP's skills extension skips transformed providers);
   - it is off by default;
   - startup refuses a duplicate name, a name this server already uses, or a folder that fails validation, because FastMCP otherwise keeps the first duplicate silently;
   - it logs each folder's digest and adds one line to the server instructions;
@@ -213,7 +213,7 @@ The action needs a release of mcp-server-servicenow that has `--validate-skills`
 
 ## Open questions
 
-- **Prompts and the Skills extension.** Prompts move to 0.10. The server will declare `io.modelcontextprotocol/skills` once FastMCP implements `skills/list` (FastMCP issue #5016).
+- **Prompts.** Prompts move to 0.10. The Skills extension (`skills/list`, `skills/get`) is declared since 0.9.4.
 - **Behaviour evals in CI.** The template's `evals.yml` runs an author's suite with the author's own credential. Running this repository's suites in its CI would need a credential and a usage budget, which has not been decided.
 - **Δ against the bare tools** is measured by a second run against a tools-only copy (`--eval-baseline`). A built-in third arm in `claude plugin eval` would make it one command.
 - **Tables declared but used through dot-walks.** The validator only flags a declared table the skill never mentions. A finer rule would need to parse dot-walks.

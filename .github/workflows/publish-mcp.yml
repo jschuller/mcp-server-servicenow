@@ -4,7 +4,7 @@ on:
   release:
     types: [created]
 
-# Supply-chain baseline (homelab-governance, 2026-10-20): the workflow grants nothing and the
+# Supply-chain baseline (2026-10-20): the workflow grants nothing and the
 # job asks for exactly what it needs; actions pinned by commit SHA; the checkout keeps no token;
 # no cache is restored in a job that holds the publishing OIDC token.
 permissions: {}

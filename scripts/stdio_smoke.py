@@ -8,20 +8,22 @@ Credentials come only from the environment (SERVICENOW_* variables, as the
 server itself reads them), so launch it under a secret-store wrapper, never
 with values in a file:
 
-    with-secrets SERVICENOW_API_KEY=svc/homelab/servicenow-<instance>-apikey -- \\
+    <secret-launcher> SERVICENOW_API_KEY=<store item> -- \\
       env SERVICENOW_INSTANCE_URL=https://<instance>.service-now.com \\
           SERVICENOW_AUTH_TYPE=api_key \\
       uv run python scripts/stdio_smoke.py --profile readonly
 
 Profiles:
   readonly  the identity has snc_read_only (the default): without any flag the
-            write tools are hidden (13 tools) and a write call is refused
+            write tools are hidden (14 tools) and a write call is refused
             before it reaches ServiceNow. An identity that cannot read its own
-            sys_user_has_role rows sees all 20 (the check fails open) and the
+            sys_user_has_role rows sees all 22 (the check fails open) and the
             write comes back as ServiceNow's refusal. Changes nothing.
   write     the identity can create, update and delete incidents and update
             sets (admin by default). Creates and deletes one scratch incident and
             one empty update set; the caller's current update set is restored.
+            Places two real Service Catalog orders (items of the platform's demo
+            data), rejects them so their flows end, and deletes them.
 
 --expect-tools N asserts how many tools the identity lists with no flag, as
 docs/testing.md gives it per identity tier, so a fail-open is a FAIL.
@@ -60,6 +62,12 @@ SKILLS = (
     "reviewing-update-sets",
     "servicenow-cmdb",
 )
+# Two items of the platform's demo catalog: one whose questions have choices
+# and defaults, one that asks "requested for" as a question of its own.
+PHONE = "Apple iPhone 13"
+ADAPTER = "USB-C power adapter"
+LIVE_FLOW = "QUEUED,IN_PROGRESS,WAITING"
+ORDER_WAIT, ORDER_PAUSE = 40, 1.5  # seconds: how long, how often a flow is read
 REFUSED = (
     "401",
     "403",
@@ -90,8 +98,13 @@ def info(label, extra=""):
     print("INFO " + label + (f"  [{extra}]" if extra else ""))
 
 
+def not_found(exc):
+    # The 404 text also says "an ACL hides the record": that is no refusal.
+    return "Not found (404)" in str(exc)
+
+
 def refused(exc):
-    return any(marker in str(exc) for marker in REFUSED)
+    return not not_found(exc) and any(marker in str(exc) for marker in REFUSED)
 
 
 async def section_a(results):
@@ -256,13 +269,18 @@ async def section_b(results, profile, audit, expect_tools=None):
                 )
                 results.append(ok("read-only identity: write refused cleanly", False))
             except ToolError as e:
-                results.append(
-                    ok(
-                        "read-only identity: write refused cleanly",
-                        refused(e),
-                        str(e).splitlines()[0][:120],
+                first = str(e).splitlines()[0][:120]
+                if not existing and not_found(e):
+                    # No visible incident to try: the made-up sys_id proves nothing.
+                    info("read-only identity: write not assessable", first)
+                else:
+                    results.append(
+                        ok(
+                            "read-only identity: write refused cleanly",
+                            refused(e),
+                            first,
+                        )
                     )
-                )
             return
 
         created = (
@@ -608,6 +626,267 @@ async def section_e(results, profile):
         )
 
 
+async def _rows(c, table, query, fields, limit=50, **more):
+    data = (
+        await c.call_tool(
+            "list_records",
+            {
+                "table_name": table,
+                "query": query,
+                "fields": fields,
+                "limit": limit,
+                "response_format": "concise",
+                **more,
+            },
+        )
+    ).structured_content
+    return data["records"]
+
+
+async def _until(check, seconds=ORDER_WAIT, pause=ORDER_PAUSE):
+    """Poll ``check`` until it holds; its last answer when the time is up."""
+    for _ in range(round(seconds / pause)):
+        if await check():
+            return True
+        await asyncio.sleep(pause)
+    return await check()
+
+
+async def order_flows(c, request_id, states):
+    """The flows of a request and of its items that are in one of ``states``."""
+    items = await _rows(c, "sc_req_item", f"request={request_id}", "sys_id")
+    sources = ",".join([request_id, *(row["sys_id"] for row in items)])
+    query = f"source_recordIN{sources}^stateIN{states}"
+    return await _rows(c, "sys_flow_context", query, "sys_id,state")
+
+
+async def withdraw_order(c, request_id):
+    """Reject one order, let its flows end, delete it.
+
+    True when the request, its items and their running flows are gone. An order
+    starts a flow that waits for an approval. Deleting the request leaves that
+    flow waiting for ever, so the request is rejected first, which ends it, and
+    it stays when that fails. A rejection before the flow waits could come too
+    early to be seen.
+    """
+
+    async def waiting():
+        return bool(await order_flows(c, request_id, "WAITING"))
+
+    async def ended():
+        return not await order_flows(c, request_id, LIVE_FLOW)
+
+    try:
+        if not await _until(waiting):
+            info("order: no waiting flow to end", request_id)
+    finally:  # after Ctrl-C too
+        rejection = {
+            "table_name": "sc_request",
+            "sys_id": request_id,
+            "data": {"approval": "rejected"},
+        }
+        try:
+            await c.call_tool("update_record", rejection)
+        except ToolError:  # once more
+            await c.call_tool("update_record", rejection)
+        done = await _until(ended)
+        await c.call_tool(
+            "delete_record", {"table_name": "sc_request", "sys_id": request_id}
+        )
+    return (
+        done
+        and not await _rows(c, "sc_request", f"sys_id={request_id}", "sys_id")
+        and not await _rows(c, "sc_req_item", f"request={request_id}", "sys_id")
+    )
+
+
+async def clean_up_order(c, placed):
+    """``withdraw_order`` that names what it could not remove, and hides no error."""
+    clean = False
+    try:
+        clean = await withdraw_order(c, placed["request_sys_id"])
+    except Exception as e:  # cleanup must not mask the first error
+        info(f"{placed['request_number']}: cleanup failed", repr(e)[:160])
+    finally:  # after Ctrl-C too
+        if not clean:
+            info(
+                f"{placed['request_number']} NOT cleaned up: look for the request "
+                "and its flow by hand",
+                placed["request_sys_id"],
+            )
+    return clean
+
+
+async def section_g(results):
+    """Real Service Catalog orders: refusals, answers, requested for, the flow."""
+    async with Client(transport("--audit-log", "off")) as c:
+        me = (await c.call_tool("get_current_user", {})).structured_content[
+            "user_sys_id"
+        ]
+        people = await _rows(
+            c, "sys_user", f"active=true^sys_id!={me}^user_nameISNOTEMPTY", "sys_id", 1
+        )
+        found = {}
+        for name in (PHONE, ADAPTER):
+            rows = await _rows(
+                c, "sc_cat_item", f"name={name}^active=true", "sys_id", 1
+            )
+            if rows:
+                found[name] = rows[0]["sys_id"]
+        results.append(
+            ok(
+                "orders: another user and both demo catalog items found",
+                bool(people) and len(found) == 2,
+                ", ".join(found) or "no item: is the catalog demo data installed?",
+            )
+        )
+        if not people or len(found) < 2:
+            return
+        other = people[0]["sys_id"]
+        phone = {
+            "is_this_a_replacement_for_a_lost_or_broken_iphone": "no",
+            "monthly_data_allowance": "Unlimited",
+            "storage": "256",
+        }
+
+        item = (
+            await c.call_tool("get_catalog_item", {"sys_id": found[PHONE]})
+        ).structured_content
+        asked = {v["name"]: v for v in item["variables"]}
+        results.append(
+            ok(
+                "get_catalog_item: mandatory, default and choices",
+                set(phone) <= set(asked)
+                and all(asked[n].get("mandatory") for n in phone)
+                and asked.get("color", {}).get("default") == "green"
+                and "256" in {o["value"] for o in asked["storage"].get("choices", [])},
+                f"{len(asked)} questions",
+            )
+        )
+
+        async def mine():
+            rows = await _rows(
+                c,
+                "sc_request",
+                f"opened_by={me}",
+                "sys_id",
+                1000,
+                order_by="-sys_created_on",
+            )
+            return {row["sys_id"] for row in rows}
+
+        before = await mine()
+
+        async def appeared():
+            return bool(await mine() - before)
+
+        try:
+            await _refused_orders(c, results, found[PHONE], phone)
+            results.append(ok("refused orders left no request", await mine() == before))
+            await _placed_orders(c, results, found, phone, other)
+        except Exception as e:
+            # An order whose answer never came: nobody has its number, and it can
+            # still arrive.
+            info("orders: stopped by an error", repr(e)[:160])
+            try:
+                await _until(appeared)
+                left = ", ".join(sorted(await mine() - before)) or "none seen yet"
+            except Exception:
+                left = "could not be read"
+            info(f"requests NOT cleaned up: look for those opened by {me}", left)
+            raise
+        results.append(ok("orders: no request left behind", await mine() == before))
+
+
+async def _refused_orders(c, results, item, answers):
+    for label, wrong, says in (
+        ("a missing answer", {}, "is mandatory"),
+        ("an unknown question", {**answers, "colour": "red"}, "not questions"),
+        ("an unknown choice", {**answers, "storage": "64"}, "takes one of"),
+    ):
+        try:
+            placed = (
+                await c.call_tool(
+                    "order_catalog_item", {"sys_id": item, "variables": wrong}
+                )
+            ).structured_content
+        except ToolError as e:
+            right = "Nothing was ordered" in str(e) and says in str(e)
+            why = "" if right else str(e).splitlines()[0][:120]
+            results.append(ok(f"order refused: {label}", right, why))
+        else:
+            results.append(
+                ok(f"order refused: {label}", False, placed["request_number"])
+            )
+            await clean_up_order(c, placed)
+
+
+async def _placed_orders(c, results, found, phone, other):
+    # The phone takes "requested for" as the order's own field, the adapter
+    # as an answer: ServiceNow ignores the field there without an error.
+    why = {"justification": "stdio smoke (safe to delete)"}
+    for name, quantity, answers, stored in (
+        (PHONE, 2, phone, {**phone, "color": "green"}),
+        (ADAPTER, 1, why, {**why, "requested_for": other}),
+    ):
+        placed = (
+            await c.call_tool(
+                "order_catalog_item",
+                {
+                    "sys_id": found[name],
+                    "quantity": quantity,
+                    "variables": answers,
+                    "requested_for": other,
+                },
+            )
+        ).structured_content
+        request = placed["request_sys_id"]
+        try:
+            rows = await _rows(
+                c, "sc_request", f"sys_id={request}", "number,requested_for"
+            )
+            lines = await _rows(
+                c, "sc_req_item", f"request={request}", "cat_item,quantity"
+            )
+            number = placed["request_number"]
+            results.append(
+                ok(
+                    f"order {name}: one request, one item, for the other user",
+                    rows == [{"number": number, "requested_for": other}]
+                    and lines == [{"cat_item": found[name], "quantity": str(quantity)}],
+                    number,
+                )
+            )
+            kept = {
+                r["sc_item_option.item_option_new.name"]: r["sc_item_option.value"]
+                for r in await _rows(
+                    c,
+                    "sc_item_option_mtom",
+                    f"request_item.request={request}",
+                    "sc_item_option.item_option_new.name,sc_item_option.value",
+                )
+            }
+            results.append(
+                ok(
+                    f"order {name}: answers and defaults stored",
+                    stored.items() <= kept.items(),
+                    f"{len(kept)} answers",
+                )
+            )
+
+            # Rows written by hand into sc_request would start no flow, and one
+            # that fails never waits for an approval.
+            async def waits(request=request):
+                return bool(await order_flows(c, request, "WAITING"))
+
+            results.append(
+                ok(f"order {name}: its flow waits for an approval", await _until(waits))
+            )
+        finally:
+            clean = await clean_up_order(c, placed)
+        results.append(ok(f"order {name}: deleted, no flow left running", clean))
+
+
 async def main(profile, expect_tools=None):
     if not os.environ.get("SERVICENOW_INSTANCE_URL"):
         sys.exit("SERVICENOW_INSTANCE_URL is not set (see the module docstring)")
@@ -624,6 +903,8 @@ async def main(profile, expect_tools=None):
         await section_d(results, f"{tmp}/skills-audit.jsonl")
         await section_e(results, profile)
         await section_f(results)
+        if profile == "write":
+            await section_g(results)
     print(f"\n{sum(results)}/{len(results)} passed")
     return all(results)
 

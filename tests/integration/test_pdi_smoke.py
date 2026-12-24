@@ -3,7 +3,7 @@
 Credentials come only from the environment, as the server itself reads them;
 launch under a secret-store wrapper rather than keeping values in a file:
 
-    with-secrets SERVICENOW_API_KEY=svc/homelab/servicenow-<instance>-apikey -- \\
+    <secret-launcher> SERVICENOW_API_KEY=<store item> -- \\
       env SERVICENOW_INSTANCE_URL=https://<instance>.service-now.com \\
       uv run pytest tests/integration/ -v
 
@@ -63,6 +63,7 @@ def _init_pdi():
     init_services(config)
 
     import servicenow_mcp.tools.table_tools  # noqa: F401
+    import servicenow_mcp.tools.catalog_tools  # noqa: F401
     import servicenow_mcp.tools.cmdb_tools  # noqa: F401
     import servicenow_mcp.tools.system_tools  # noqa: F401
     import servicenow_mcp.tools.update_set_tools  # noqa: F401

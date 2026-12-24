@@ -6,6 +6,7 @@ graph TD
     subgraph SERVER["FastMCP 4"]
         TT["table_tools (6)"]
         CT["cmdb_tools (5)"]
+        CA["catalog_tools (2)"]
         ST["system_tools (4)"]
         UT["update_set_tools (5)"]
         RS["resources (5)"]
@@ -21,6 +22,7 @@ graph TD
     CC -->|"stdio / Streamable HTTP"| SERVER
     TT --> SNR
     CT --> SNR
+    CA --> SNR
     ST --> SNR
     UT --> SNR
     RS --> SNR
@@ -29,7 +31,7 @@ graph TD
     AR -->|"REST API"| SN
 ```
 
-Built with [FastMCP 4](https://gofastmcp.com): it speaks both the stateless MCP 2026-07-28 protocol and the legacy handshake, negotiated per connection.
+Built with [FastMCP 4](https://gofastmcp.com): it speaks both the stateless MCP 2026-07-28 protocol and the legacy handshake, negotiated per connection. The protocol versions and the capabilities it answers with are recorded in [contract.json](contract.json) (`negotiation`), and a test checks that an `initialize` asking for 2025-03-26 gets that version.
 
 ## Mounting it in your own server
 
@@ -47,6 +49,7 @@ init_services(ServerConfig(..., skills=SKILLS))  # your instance and auth
 # after init_services(), as cli.main() does; resources reads the switch once, here.
 import servicenow_mcp.tools.table_tools  # noqa: E402,F401
 import servicenow_mcp.tools.cmdb_tools  # noqa: E402,F401
+import servicenow_mcp.tools.catalog_tools  # noqa: E402,F401
 import servicenow_mcp.tools.system_tools  # noqa: E402,F401
 import servicenow_mcp.tools.update_set_tools  # noqa: E402,F401
 import servicenow_mcp.resources  # noqa: E402,F401

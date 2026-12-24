@@ -121,6 +121,29 @@ class TestTableNames:
             with pytest.raises(Exception, match="Invalid table name"):
                 await client.read_resource("servicenow://schema/incident%5EORx")
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("tail", ["?z=/", "?/", "#/", "%2Fx", "%2Fx?z=/"])
+    async def test_an_odd_schema_uri_sends_nothing(
+        self, monkeypatch, tail: str
+    ) -> None:
+        """FastMCP drops the query string and decodes the path; so must the check."""
+        init_test_services()
+        sent = Mock(return_value=sn_response({"result": []}))
+        monkeypatch.setattr("servicenow_mcp.server.make_sn_request", sent)
+        monkeypatch.setattr("requests.request", sent)
+        name = "a%5EnameSTARTSWITHjavascript:new%20X().run('y')"
+        async with Client(mcp) as client:
+            with pytest.raises(Exception):
+                await client.read_resource(f"servicenow://schema/{name}{tail}")
+        sent.assert_not_called()
+
+    def test_the_schema_resource_checks_the_value_it_uses(self) -> None:
+        from servicenow_mcp.resources import table_schema
+
+        init_test_services()
+        with pytest.raises(ToolError, match="Invalid table name"):
+            table_schema("a^nameSTARTSWITHb")
+
 
 class TestIdentifiers:
     @pytest.mark.asyncio
@@ -238,3 +261,15 @@ class TestQueryPolicy:
             result = await client.call_tool("get_current_user", {})
         assert result.data["user_name"] == "admin"
         assert result.data["roles"] == ["itil"]
+
+
+def test_the_javascript_refusal_gives_the_unsafe_expression_s_position() -> None:
+    """Not an earlier safe helper's: their first 80 characters can match."""
+    from servicenow_mcp.middleware.policy import PolicyError, check_query
+    from tests.conftest import make_server_config
+
+    # The second expression is cut off, so it is unsafe; its text is also the
+    # start of the first, safe one.
+    query = "a=javascript:gs.daysAgo(7)^b=javascript:gs.daysAgo(7"
+    with pytest.raises(PolicyError, match=r"\(at character 30\)"):
+        check_query("query", query, make_server_config())

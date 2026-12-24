@@ -1,4 +1,4 @@
-<!-- mcp-server: servicenow | tools: 20 | resources: 5 | skills: 4 | transport: stdio,streamable-http | auth: basic,oauth,api_key | framework: fastmcp-4.1 -->
+<!-- mcp-server: servicenow | tools: 22 | resources: 5 | skills: 4 | transport: stdio,streamable-http | auth: basic,oauth,api_key | framework: fastmcp-4.2 -->
 <!-- mcp-name: io.github.jschuller/mcp-server-servicenow -->
 
 <p align="center">
@@ -19,9 +19,11 @@
   query any table, read schema and CMDB, review update sets. Free, MIT, works on a free developer instance.
 </p>
 
+<p align="center"><sub>An independent project, not affiliated with or endorsed by ServiceNow, Inc. ServiceNow is a trademark of ServiceNow, Inc.</sub></p>
+
 ---
 
-`uvx mcp-server-servicenow` gives an AI assistant the ServiceNow developer data plane: the Table API, the data dictionary, Stats API aggregates, the CMDB and update sets, on any release from Tokyo up. It runs alongside ServiceNow's own MCP servers ([how they differ](https://github.com/jschuller/mcp-server-servicenow/blob/main/docs/native-mcp.md)).
+`uvx mcp-server-servicenow` gives an AI assistant the ServiceNow developer data plane: the Table API, the data dictionary, Stats API aggregates, the CMDB, update sets and Service Catalog orders, on any release from Tokyo up. It runs alongside ServiceNow's own MCP servers ([how they differ](https://github.com/jschuller/mcp-server-servicenow/blob/main/docs/native-mcp.md)).
 
 ## What you can ask
 
@@ -137,7 +139,7 @@ Codex, opencode, Antigravity, Cursor, pi, the Claude Code plugin and keeping the
 
 ### 4. Check it works
 
-Ask: *"List the 5 most recent incidents."* The start-here user holds `snc_read_only`, so the server lists only the 13 read-only tools. Give the user write roles (and remove `snc_read_only`) and the 7 write tools appear; your client asks before each write.
+Ask: *"List the 5 most recent incidents."* The start-here user holds `snc_read_only`, so the server lists only the 14 read-only tools. Give the user write roles (and remove `snc_read_only`) and the 8 write tools appear; your client decides which of them it asks about ([who approves writes](#safety-and-governance)).
 
 No answer? Run the same configuration with `--check`. It makes read-only requests, prints one line per check (instance reachable, identity, roles, table read, schema, aggregates) and never prints a secret:
 
@@ -160,12 +162,13 @@ Everything else: run `--check` ([above](#4-check-it-works)), then [TROUBLESHOOTI
 
 ## Tools
 
-20 tools, 5 resources and 4 skills. Full reference: [tools, resources and skills](https://github.com/jschuller/mcp-server-servicenow/blob/main/docs/tools.md).
+22 tools, 5 resources and 4 skills. Full reference: [tools, resources and skills](https://github.com/jschuller/mcp-server-servicenow/blob/main/docs/tools.md).
 
 | Group | Tools |
 |---|---|
 | Table API | `list_records` `get_record` `create_record` `update_record` `delete_record` `aggregate_records` |
 | CMDB | `list_ci` `get_ci` `create_ci` `update_ci` `get_ci_relationships` |
+| Service Catalog | `get_catalog_item` `order_catalog_item` |
 | System | `get_table_schema` `get_current_user` `get_system_properties` `find_references` |
 | Update sets | `list_update_sets` `get_update_set` `create_update_set` `set_current_update_set` `list_update_set_changes` |
 
@@ -177,7 +180,7 @@ Everything else: run `--check` ([above](#4-check-it-works)), then [TROUBLESHOOTI
 - `reviewing-update-sets`: risk categories and a pre-promotion checklist;
 - `servicenow-cmdb`: CMDB data quality and CSDM conformance.
 
-To run with the tools only, add the server without the plugin (`claude mcp add`, or an `mcp.json` entry) and set `SERVICENOW_SKILLS=off` (or `--skills off`). `off` changes only what the server serves: the Claude Code plugin still loads the four skills from its own folder ([configuration](https://github.com/jschuller/mcp-server-servicenow/blob/main/docs/configuration.md#skills)).
+To run with the tools only, add the server without the plugin (`claude mcp add`, or an `mcp.json` entry) and set `SERVICENOW_SKILLS=off` (or `--skills off`). `off` changes only what the server serves: the Claude Code plugin loads the four skills from its own folder, and starts its server with `off` so they are not listed twice ([configuration](https://github.com/jschuller/mcp-server-servicenow/blob/main/docs/configuration.md#skills)).
 
 **Community skills:** skills for applications such as ITSM, and for your own conventions, live in their authors' repositories, each with its own eval results:
 - [EXTENDING.md](https://github.com/jschuller/mcp-server-servicenow/blob/main/EXTENDING.md) covers writing, validating, testing with mocked tools, and sharing them;
@@ -192,20 +195,21 @@ ServiceNow's ACLs decide what the user can do; the server adds nothing on top.
 | You want | Roles | Run with |
 |---|---|---|
 | Read ITSM and CMDB data (the [start-here](#2-create-an-integration-user) user) | `itil` + `snc_read_only` | no flag: write tools are hidden for `snc_read_only` |
-| …and create or update incidents and CIs | `itil` (no `snc_read_only`) | no flag; the client asks before writes (`--read-only` on clients that don't ask) |
+| …and create or update incidents and CIs | `itil` (no `snc_read_only`) | no flag; the client decides what it asks about: Codex creates records without asking (`--read-only` where it must not write) |
 | …and delete incidents, problems, changes | add `itil_admin` | |
 | Table schemas | add `personalize_dictionary` | |
+| Choice values from `sys_choice` | add `personalize_choices` | without it, `get_table_schema` reads them from the form's UI metadata |
 | Update sets, system properties | `admin` — on a PDI only | |
 
 Per-tool detail: [roles per tool](https://github.com/jschuller/mcp-server-servicenow/blob/main/docs/tools.md#roles). Setting up a company instance: [recommended integration identity](https://github.com/jschuller/mcp-server-servicenow/blob/main/docs/configuration.md#recommended-integration-identity).
 
 ## Safety and governance
 
-- **Read-only mode** — `--read-only` hides the 7 write tools and refuses any non-GET request.
+- **Read-only mode** — `--read-only` hides the 8 write tools and refuses any non-GET request.
 - **Read-only identities see read-only tools** — when the user holds `snc_read_only` the write tools are hidden without a flag. A convenience, not a control: ServiceNow refuses those writes anyway.
 - **Table scope lives in ServiceNow** — ACLs and REST API access policies on the integration user decide which tables and fields it can read, dot-walks included.
 - **Audit log** — one JSON line per tool call or resource read: who, which table, outcome; written fields by name only, never their values, and secret-like values in queries masked.
-- **Your client approves writes** — every tool is annotated read-only or destructive, so Claude Code, Copilot and Codex ask before a write. Clients that don't ask (opencode by default, pi) need a read-only identity, or `--read-only` when the identity can write.
+- **Your client approves writes** — every tool says whether it only reads, creates, or changes and deletes. Claude Code and Copilot ask before every write; Codex asks before an update, a delete or an order, but creates records without asking. Clients that don't ask (opencode by default, pi) need a read-only identity, or `--read-only` when the identity can write.
 
 Flags and environment variables: [configuration](https://github.com/jschuller/mcp-server-servicenow/blob/main/docs/configuration.md#safety-rails).
 

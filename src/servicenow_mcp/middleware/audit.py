@@ -4,7 +4,8 @@ Lines go to ``stderr`` by default (``--audit-log stderr``), to a file
 (``--audit-log /path/audit.jsonl``) or nowhere (``--audit-log off``). Never
 stdout: on stdio transport that is the protocol channel. Written values are
 never logged, only the ``data`` keys; the encoded query is logged redacted
-(secret-like values masked) and truncated, so it can hold filter values.
+(secret-like values masked) and truncated, so it can hold filter values. A
+query too long to be worth reading is not logged at all, only its length.
 """
 
 from __future__ import annotations
@@ -21,14 +22,28 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastmcp.exceptions import NotFoundError
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from mcp.types import TextContent
+from pydantic import ValidationError
 
-from servicenow_mcp.middleware.policy import SCHEMA_URI_RE, PolicyError, resolve_table
+from servicenow_mcp.auth.auth_manager import AuthError
+from servicenow_mcp.middleware.policy import (
+    IDENTIFIER_RE,
+    SCHEMA_URI_PREFIX,
+    PolicyError,
+    resolve_table,
+    schema_uri_table,
+)
+from servicenow_mcp.utils.causes import cause_chain
+from servicenow_mcp.utils.http import ServiceNowAPIError
 from servicenow_mcp.middleware.response_limit import TRUNCATED_META
 
 AUDIT_LOGGER_NAME = "servicenow_mcp.audit"
 TRUNCATION_SUFFIX = "\n\n[Response truncated due to size limit]"
 RUN_ID = uuid.uuid4().hex
 QUERY_MAX_CHARS = 200
+# The line keeps 200 characters of a query; one longer than this is no
+# filter a person wrote, and masking it would be work done on the event loop
+# for nothing.
+QUERY_MAX_INPUT = 4000
 
 logger = logging.getLogger(AUDIT_LOGGER_NAME)
 logger.propagate = False
@@ -36,8 +51,11 @@ logger.propagate = False
 _enabled = False
 _transport = "stdio"
 
+# The rest of a field name and the space before its operator are bounded
+# (a column name has at most 80 characters): unbounded, a run of keywords
+# with no operator costs quadratic time.
 _REDACT_RE = re.compile(
-    r"(?i)((?:password|secret|token|api_key|apikey)[A-Za-z0-9_]*\s*"
+    r"(?i)((?:password|secret|token|api_key|apikey)[A-Za-z0-9_]{0,80}\s{0,8}"
     r"(?:!=|=|LIKE|STARTSWITH|ENDSWITH|IN))([^^]*)"
 )
 
@@ -73,7 +91,12 @@ def is_enabled() -> bool:
 
 
 def redact_query(query: str) -> str:
-    """Mask values of password/secret/token-like fields and cap the length."""
+    """Mask values of password/secret/token-like fields and cap the length.
+
+    Linear in the query's length, and bounded.
+    """
+    if len(query) > QUERY_MAX_INPUT:
+        return f"<query of {len(query)} characters, not logged>"
     masked = _REDACT_RE.sub(r"\1[REDACTED]", query)
     if len(masked) > QUERY_MAX_CHARS:
         return masked[:QUERY_MAX_CHARS] + "…"
@@ -137,8 +160,76 @@ async def _tool_tags(name: str) -> Optional[List[str]]:
     return sorted(tags) if tags else None
 
 
+# Errors whose text this server wrote itself, from facts it chose to show. Matched
+# by exact class: FastMCP's own ToolError (the parent of ServiceNowAPIError and
+# PolicyError) can quote a tool's arguments or the data it could not return.
+_OWN_TEXT = (ServiceNowAPIError, PolicyError, AuthError, NotFoundError)
+
+
+def _error_text(exc: BaseException) -> str:
+    """The audit line's ``error``: never text that repeats an argument or data.
+
+    A validation error is named by the arguments it refused and why, without
+    their values (pydantic quotes them as ``input_value``); any other exception
+    this server did not raise by its classes only.
+    """
+    if type(exc) in _OWN_TEXT:
+        return f"{type(exc).__name__}: {exc}"
+    invalid = _pydantic_error(exc)
+    if invalid is not None:
+        found = [
+            f"{_where(error)}: {error['type']}"
+            for error in invalid.errors(include_url=False, include_input=False)
+        ]
+        return f"ValidationError: {'; '.join(found)}"
+    return cause_chain(exc)
+
+
+def _logged_limit(limit: Any) -> Optional[int]:
+    """``limit`` as the number the tool will use, or None.
+
+    The middleware sees the arguments before validation, which accepts "20",
+    20.0 and True as 20, 20 and 1. Anything else is the client's text and is
+    not logged.
+    """
+    if isinstance(limit, bool):
+        return int(limit)
+    if isinstance(limit, int):
+        return limit if abs(limit) < 10**9 else None
+    if isinstance(limit, float) and limit.is_integer() and abs(limit) < 10**9:
+        return int(limit)
+    if isinstance(limit, str):
+        digits = limit.strip()
+        if digits.isascii() and digits.isdigit() and len(digits) <= 9:
+            return int(digits)
+    return None
+
+
+# Error types whose location is a name the client chose, not one of ours.
+_CLIENT_NAMED = {"unexpected_keyword_argument", "extra_forbidden"}
+
+
+def _where(error: Any) -> str:
+    """An error's location, unless the client named it (an extra argument)."""
+    if error["type"] in _CLIENT_NAMED:
+        return "<unexpected argument>"
+    return ".".join(str(part) for part in error["loc"])
+
+
+def _pydantic_error(exc: BaseException) -> Optional[ValidationError]:
+    """The pydantic error behind ``exc`` (FastMCP wraps it in its own class)."""
+    seen = 0
+    current: Optional[BaseException] = exc
+    while current is not None and seen < 5:
+        if isinstance(current, ValidationError):
+            return current
+        current = current.__cause__ or current.__context__
+        seen += 1
+    return None
+
+
 def _classify_exception(exc: BaseException) -> Tuple[str, str]:
-    message = f"{type(exc).__name__}: {str(exc)[:200]}"
+    message = _error_text(exc)[:200]
     if isinstance(exc, PolicyError):
         return "denied", message
     if isinstance(exc, NotFoundError):
@@ -186,14 +277,21 @@ class AuditMiddleware(Middleware):
         name = context.message.name
         arguments: Dict[str, Any] = dict(context.message.arguments or {})
         record = _base_record("tool_call", name)
-        record["table"] = resolve_table(name, arguments)
+        table = resolve_table(name, arguments)
+        record["table"] = (
+            table if isinstance(table, str) and IDENTIFIER_RE.match(table) else None
+        )
         sys_id = arguments.get("sys_id") or arguments.get("update_set_sys_id")
-        record["sys_id"] = sys_id if isinstance(sys_id, str) else None
+        # Only a well-formed one: a refused value is the client's text.
+        record["sys_id"] = (
+            sys_id if isinstance(sys_id, str) and IDENTIFIER_RE.match(sys_id) else None
+        )
         query = arguments.get("query")
         record["query"] = redact_query(query) if isinstance(query, str) else None
-        data = arguments.get("data")
+        # A record's fields, or the answers of a catalog order.
+        data = arguments.get("data", arguments.get("variables"))
         record["data_keys"] = sorted(data) if isinstance(data, dict) else None
-        record["limit"] = arguments.get("limit")
+        record["limit"] = _logged_limit(arguments.get("limit"))
         record["tags"] = await _tool_tags(name)
         start = time.perf_counter()
         try:
@@ -218,9 +316,15 @@ class AuditMiddleware(Middleware):
             return await call_next(context)
 
         uri = str(context.message.uri)
+        table = schema_uri_table(uri)
+        if table is not None:
+            if IDENTIFIER_RE.match(table):
+                uri = SCHEMA_URI_PREFIX + table  # without a query string
+            else:
+                # A refused table name is the client's text: log the template.
+                uri, table = SCHEMA_URI_PREFIX + "{table_name}", None
         record = _base_record("resource_read", uri)
-        match = SCHEMA_URI_RE.match(uri)
-        record["table"] = match.group("table") if match else None
+        record["table"] = table
 
         start = time.perf_counter()
         try:

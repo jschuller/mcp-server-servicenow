@@ -9,9 +9,14 @@ Five hand-written resources:
 - servicenow://help/query-syntax — encoded query operators; an alias for
   skill://exploring-tables/references/query-syntax.md
 
-Plus the four Agent Skills under src/servicenow_mcp/skills/, served by FastMCP's
-SkillsDirectoryProvider as skill://<name>/SKILL.md, skill://<name>/_manifest
-(SHA-256 per file) and skill://<name>/references/<file> — the SEP-2640 convention.
+Plus the four Agent Skills under src/servicenow_mcp/skills/, read as package
+data and served by FastMCP's SkillCatalogProvider (fastmcp.skills.provider,
+FastMCP 4.2+) as skill://<name>/SKILL.md, skill://<name>/_manifest (SHA-256 per
+file) and skill://<name>/references/<file>, and through the MCP skills extension
+(SEP-2640: skills/list and skills/get on 2026-07-28 connections). Each skill is
+checked against the Agent Skills spec when it is loaded, and a package with no
+skills at all is refused, so a broken install stops the server at startup
+instead of serving it without its skills.
 
 With SERVICENOW_SKILLS=off (``ServerConfig.skills``) neither the skills nor the
 query-syntax alias is registered: the alias is a skill reference file, and "off"
@@ -25,14 +30,23 @@ import logging
 import re
 from functools import lru_cache
 from importlib.resources import files
-from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from fastmcp import FastMCP
-from fastmcp.server.providers.skills import SkillsDirectoryProvider
+from fastmcp.skills import Skill
+from fastmcp.skills.provider import SkillCatalogProvider
 
 from servicenow_mcp.server import get_config, get_config_or_none, make_sn_request, mcp
-from servicenow_mcp.utils.http import build_url, parse_json_response, result_rows
+from servicenow_mcp.middleware.api_errors import log_api_error
+from servicenow_mcp.middleware.policy import check_identifier
+from servicenow_mcp.utils.http import (
+    ServiceNowAPIError,
+    build_url,
+    error_text,
+    parse_json_response,
+    result_rows,
+)
+from servicenow_mcp.utils.records import record_result
 from servicenow_mcp.utils.schema import _reference_value, fetch_table_schema
 from servicenow_mcp.utils.user import fetch_current_user
 from servicenow_mcp.tools.update_set_tools import CURRENT_UPDATE_SET_PREF_QUERY
@@ -53,6 +67,8 @@ logger = logging.getLogger(__name__)
 )
 def table_schema(table_name: str) -> str:
     """Return the data dictionary for a ServiceNow table, parents included."""
+    # The policy middleware checks the URI; this checks the value that is used.
+    check_identifier("table name", table_name)
     config = get_config()
     return json.dumps(
         fetch_table_schema(
@@ -86,8 +102,14 @@ _NO_PROPERTIES = "sys_properties returned no such property: reading it needs adm
 
 
 def _reason(exc: Exception) -> str:
-    """The first sentence of an error, short enough for a JSON value."""
-    return str(exc).split(". ")[0][:120]
+    """The first sentence of an error, short enough for a JSON value.
+
+    The rest goes to the log: the error stops here, so the middleware that logs
+    failed requests does not see it, and the text can point to that log line.
+    """
+    if isinstance(exc, ServiceNowAPIError):
+        log_api_error("resource_read", "servicenow://instance", exc)
+    return error_text(exc).split(". ")[0][:200]
 
 
 @mcp.resource(
@@ -207,8 +229,7 @@ def current_update_set() -> str:
         "sysparm_fields": "value",
     }
     resp = make_sn_request("GET", pref_url, config.timeout, params=pref_params)
-    pref_data = parse_json_response(resp, pref_url)
-    prefs = pref_data.get("result", [])
+    prefs = result_rows(parse_json_response(resp, pref_url))
 
     if not prefs or not prefs[0].get("value"):
         return json.dumps({"error": "No current update set found in user preferences"})
@@ -221,8 +242,7 @@ def current_update_set() -> str:
         "sysparm_fields": "sys_id,name,state,description,application",
     }
     us_resp = make_sn_request("GET", us_url, config.timeout, params=us_params)
-    us_data = parse_json_response(us_resp, us_url)
-    update_set = us_data.get("result", {})
+    update_set = record_result(parse_json_response(us_resp, us_url))
 
     return json.dumps(
         {
@@ -269,7 +289,7 @@ def cmdb_classes() -> str:
             "sysparm_offset": page * CLASS_PAGE_SIZE,
         }
         response = make_sn_request("GET", url, config.timeout, params=query_params)
-        batch = parse_json_response(response, url).get("result", [])
+        batch = result_rows(parse_json_response(response, url))
         result.extend(batch)
         if len(batch) < CLASS_PAGE_SIZE:
             break
@@ -314,10 +334,35 @@ def query_syntax_help() -> str:
 # skill://<name>/... — Agent Skills served over MCP (SEP-2640 convention)
 # ---------------------------------------------------------------------------
 
-# The SKILL.md directories ship as package data. FastMCP's provider exposes
-# each as skill://<name>/SKILL.md plus a skill://<name>/_manifest (SHA-256 per
-# file) and, with supporting_files="resources", every reference file by URI.
-_SKILLS_ROOT = Path(str(files("servicenow_mcp").joinpath("skills")))
+# The SKILL.md directories ship as package data. They are read through
+# importlib.resources (Skill.from_package), not as a directory on disk:
+# FastMCP's SkillsDirectoryProvider refuses a folder holding a symlink, which
+# would stop the server on an install made with uv's --link-mode=symlink, and
+# it finds nothing inside a zipped package. FastMCP's catalog provider exposes
+# each skill as skill://<name>/SKILL.md plus a skill://<name>/_manifest
+# (SHA-256 per file) and every reference file by URI, and registers the skills
+# extension.
+_SKILLS_PACKAGE = "servicenow_mcp"
+
+
+def _packaged_skills() -> List[Skill]:
+    """Every skill folder under servicenow_mcp/skills, in name order."""
+    root = files(_SKILLS_PACKAGE).joinpath("skills")
+    names = (
+        sorted(
+            entry.name
+            for entry in root.iterdir()
+            if entry.is_dir() and entry.joinpath("SKILL.md").is_file()
+        )
+        if root.is_dir()
+        else []
+    )
+    if not names:
+        raise ValueError(
+            "No packaged skills found under servicenow_mcp/skills: the install is "
+            "incomplete (reinstall the package, or set SERVICENOW_SKILLS=off)"
+        )
+    return [Skill.from_package(_SKILLS_PACKAGE, f"skills/{name}") for name in names]
 
 
 def register_skills(server: FastMCP) -> None:
@@ -328,9 +373,7 @@ def register_skills(server: FastMCP) -> None:
         mime_type="text/markdown",
         tags={"read"},
     )(query_syntax_help)
-    server.add_provider(
-        SkillsDirectoryProvider(roots=_SKILLS_ROOT, supporting_files="resources")
-    )
+    server.add_provider(SkillCatalogProvider(_packaged_skills()))
 
 
 def _skills_configured() -> bool:

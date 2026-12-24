@@ -77,24 +77,31 @@ the release (see Failure modes).
    The `server.json` check catches what the registry would reject on release
    day, such as a description over 100 characters.
 
+   Then run `/verify` (`uv run --frozen --extra dev python scripts/verify.py`) with the
+   maintainer's private name list in place: `private-names` must read PASS, not SKIP, and
+   `dist-files` must PASS. The sdist is an allowlist (`only-include` in `pyproject.toml`), so a new
+   file ships only when it is named there and in `scripts/dist-files.txt`; look at any change to
+   that list in review.
+
    The live checks read credentials from the environment only — start them
    under a secret-store launcher, never from a file:
 
    ```sh
-   with-secrets SERVICENOW_API_KEY=svc/homelab/servicenow-<pdi>-apikey -- env \
+   <secret-launcher> SERVICENOW_API_KEY=<store item> -- env \
      SERVICENOW_INSTANCE_URL=https://<pdi>.service-now.com \
      SERVICENOW_AUTH_TYPE=api_key \
-     sh -c 'uv run pytest tests/integration/ -v -rs && uv run python scripts/stdio_smoke.py --profile readonly --expect-tools 13 && uv run mcp-server-servicenow --check'
+     sh -c 'uv run pytest tests/integration/ -v -rs && uv run python scripts/stdio_smoke.py --profile readonly --expect-tools 14 && uv run mcp-server-servicenow --check'
    ```
 
-   The `itil` + `snc_read_only` key must list 13 tools with no flag, and
+   The `itil` + `snc_read_only` key must list 14 tools with no flag, and
    `--check` must exit 0 (record, schema and aggregate show as limits under
    an API key). Then run the smoke for the other three identity tiers in
    [docs/testing.md](docs/testing.md), each with its `--expect-tools` count:
-   `--profile readonly` for the `snc_read_only` client-credentials tier (20)
-   and the `admin` + `snc_read_only` tier (13), and `--profile write
-   --expect-tools 20` for the `admin` writer, which must leave no scratch
-   incident behind. For the OAuth tiers set `SERVICENOW_AUTH_TYPE=oauth`,
+   `--profile readonly` for the `snc_read_only` client-credentials tier (22)
+   and the `admin` + `snc_read_only` tier (14), and `--profile write
+   --expect-tools 22` for the `admin` writer, which places two real Service
+   Catalog orders and must leave no scratch incident, order or waiting flow
+   behind. For the OAuth tiers set `SERVICENOW_AUTH_TYPE=oauth`,
    `SERVICENOW_CLIENT_ID`, the secret from the store, and
    `SERVICENOW_USERNAME=` and `SERVICENOW_PASSWORD=` blank so a local `.env`
    can't turn it into the password grant. Run `--check` with one OAuth tier,
@@ -112,13 +119,15 @@ the release (see Failure modes).
 3. **Real-client check** (the unit suite drives an in-memory client; these
    surfaces behave differently):
    - Claude Code: `claude mcp add servicenow-dev -- uv run --directory . mcp-server-servicenow …`
-     with the start-here identity and no flag must list 13 tools; with a
+     with the start-here identity and no flag must list 14 tools; with a
      writable identity, update a scratch incident — Claude Code's permission
      prompt must appear before the write tool runs.
    - Claude Desktop: point `claude_desktop_config.json` at the local build;
      a read and a scratch update work.
-   - Plugin: `claude --plugin-dir .` with only `SERVICENOW_INSTANCE_URL/USERNAME/PASSWORD`
-     set must start (the `${VAR:-default}` passthrough check).
+   - Plugin: `uv build`, then `UV_FIND_LINKS="$PWD/dist" command claude --plugin-dir .` with only
+     `SERVICENOW_INSTANCE_URL/USERNAME/PASSWORD` set must start (the `${VAR:-default}`
+     passthrough check). The plugin pins the new version, which is not on PyPI yet, so `uvx`
+     takes it from the local build.
    - Plugin directory rules (kept true whether or not the plugin is submitted). Validate a
      clean export, not the checkout: the directory sees only committed files, and a checkout
      holds untracked ones (`.mcp.json`, `.DS_Store`) that would fail the check.
@@ -141,36 +150,35 @@ the release (see Failure modes).
      are skipped.
    - Codex: `codex mcp add … -- uv run --directory . mcp-server-servicenow`,
      then `codex exec` a read question — read-only tools run without approval,
-     a skill is readable via `read_mcp_resource`, a write tool is refused by
-     `codex exec`; in the TUI a write tool shows Codex's approval prompt.
+     a skill is readable via `read_mcp_resource`, `update_record` and
+     `order_catalog_item` are refused by `codex exec` (try a `sys_id` of zeros; it
+     runs `create_record` without asking); in the TUI they show Codex's approval prompt.
    - pi (1.0+): `pi mcp add … --exposure direct -- uv run --directory . mcp-server-servicenow`,
-     `pi mcp list` must report 13/20 tools and 19 resources.
+     `pi mcp list` must report 14/22 tools and 19 resources.
    - Behaviour evals (Claude Code only, mocked tools, no instance):
      `command claude plugin eval . --trust-plugin --runs 1 --ablation none --model sonnet --no-publish --max-cost-usd 5`.
      Runs draw on the signed-in plan's usage. Hitting a usage limit mid-suite scores
      the rest 0, so read the `NOTES` column before treating a low score as a
      regression (`--eval-summary` refuses such a run). Not a gate yet: the owner
      decides the suite's size and cadence.
-   - Log a finished run to MLflow (the maintainer's homelab; optional):
+   - Optional, maintainer only: log a finished run to the maintainer's MLflow server.
      `scripts/log_evals_to_mlflow.py` writes one run per `evals/results/<timestamp>`
-     folder (default: the newest) into the experiment `mcp-servicenow-evals`, after the
-     homelab MLflow standard: per-arm pass rate, run counts, mean score and cost as
-     metrics, the case set (names and a digest, no prompts) as a dataset input. A folder
-     already logged is skipped; `--dry-run` prints the run and contacts nothing.
-     ```sh
-     MLFLOW_TRACKING_URI=http://127.0.0.1:5001 MLFLOW_TRACKING_USERNAME=homelab-service \
-       with-secrets MLFLOW_TRACKING_PASSWORD=svc/observability/mlflow-service-password -- \
-       uv run --frozen --isolated --group mlflow python scripts/log_evals_to_mlflow.py
-     ```
-     `--isolated` leaves `.venv` alone and `--frozen` leaves `uv.lock` alone. Exit 0
-     logged or already logged, 1 MLflow failed, 2 bad input.
-   - A StarShell (ServiceNow WorkArena) run goes in the same experiment, one MLflow run per
-     arm: `scripts/log_starshell_to_mlflow.py <arm folder> --name <key> [--include
-     '<folder glob>' ...] [--server <build>] [--harness <commit>] [--note <text>]`, with
-     the same login line. It logs pass rate, per task type pass rate, tokens, tool calls
-     and the tasks whose tool results the harness cut; never goals or answers.
+     folder (default: the newest) into the experiment `mcp-servicenow-evals`: per-arm pass
+     rate, run counts, mean score and cost as metrics, and the case set (names and a
+     digest, no prompts) as a dataset input. A folder already logged is skipped;
+     `--dry-run` prints the run and contacts nothing. Exit 0 logged or already logged,
+     1 MLflow failed, 2 bad input. `scripts/log_starshell_to_mlflow.py` logs a StarShell
+     (ServiceNow WorkArena) run the same way, one MLflow run per arm, with pass rates,
+     tokens and tool calls, never goals or answers. Both read `MLFLOW_TRACKING_*` from the
+     environment and run with `uv run --frozen --isolated --group mlflow python …`; the
+     server address and login are in the maintainer's private notes.
 
-4. Push the release branch, open the PR and wait for CI green — the test matrix
+4. Check that main can fast-forward to the release branch. This must print `ok`:
+   `git fetch origin && git merge-base --is-ancestor origin/main HEAD && echo ok`.
+   If it does not, merge main into the release branch and run the checks again: a PR that
+   conflicts with main gets no CI run, and the last step below would be refused after PyPI
+   already has the version.
+5. Push the release branch, open the PR and wait for CI green — the test matrix
    (3.11–3.14) plus the `package` job (version consistency, `uv lock --check`,
    build + twine).
 
@@ -240,7 +248,9 @@ package uninstallable):
    issue (see #10 for the template). Stay polite — real contributor fixes
    do land (#5).
 5. If `tests/test_contract.py` fails after a lock refresh, the dependency
-   changed what clients receive (a schema, a title, an annotation). Run
+   changed what clients receive (a schema, a title, an annotation) or what
+   the server negotiates (a capability, an extension, a protocol version:
+   the `negotiation` block). Run
    `scripts/contract.py --write` and read the `docs/contract.json` diff
    before merging; say what changed in the CHANGELOG.
 

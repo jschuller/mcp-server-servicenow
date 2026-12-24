@@ -102,7 +102,7 @@ def test_hierarchy_walk_and_child_first(monkeypatch) -> None:
     ]
     assert result["field_count"] == 4 and "truncated" not in result
     dictionary_calls = [c for c in mock.calls if c[0].endswith("/sys_dictionary")]
-    assert [c[1]["sysparm_limit"] for c in dictionary_calls] == [201, 199]
+    assert [c[1]["sysparm_limit"] for c in dictionary_calls] == [201, 201]
 
 
 def test_budget_keeps_direct_fields_and_flags_truncation(monkeypatch) -> None:
@@ -192,7 +192,9 @@ def test_dictionary_refusal_names_the_role(monkeypatch) -> None:
     from servicenow_mcp import server
 
     def fake(method, url, timeout, params=None, json_data=None):
-        raise ServiceNowAPIError("Access denied (403). The user may lack permissions")
+        raise ServiceNowAPIError(
+            "Access denied (403). The user may lack permissions", status=403
+        )
 
     monkeypatch.setattr(server, "make_sn_request", fake)
     with pytest.raises(ServiceNowAPIError, match="personalize_dictionary"):
@@ -457,7 +459,7 @@ async def test_search_finds_a_field_by_name_or_label(
     assert "truncated" not in data
     # The whole hierarchy is read, whatever limit says; limit applies to matches.
     dictionary_calls = [c for c in mock.calls if c[0].endswith("/sys_dictionary")]
-    assert [c[1]["sysparm_limit"] for c in dictionary_calls] == [1001, 1000 - 43 + 1]
+    assert [c[1]["sysparm_limit"] for c in dictionary_calls] == [1001, 1001]
 
 
 @pytest.mark.asyncio
@@ -553,16 +555,20 @@ def test_refused_walk_and_limit_cut_keep_both_notes(monkeypatch) -> None:
     ]
 
 
-def test_exactly_full_page_is_not_truncated(monkeypatch) -> None:
-    """A limit that equals the field count returns every field, not a cut."""
+@pytest.mark.parametrize("limit", [111, 112, 113])
+def test_exactly_full_page_is_not_truncated(monkeypatch, limit: int) -> None:
+    """A limit that equals the field count returns every field, not a cut.
+
+    sys_id is on change_request and on task: listed once, it counts once.
+    """
     mock = _fixture_sn("change_request")
     monkeypatch.setattr("servicenow_mcp.server.make_sn_request", mock)
 
-    result = fetch_table_schema("change_request", limit=113, timeout=30, api_url=API)
+    result = fetch_table_schema("change_request", limit=limit, timeout=30, api_url=API)
 
-    assert result["field_count"] == 112
-    assert "truncated" not in result
-    assert "Only the first" not in result.get("note", "")
+    assert result["field_count"] == min(limit, 112)
+    assert ("truncated" in result) == (limit < 112)
+    assert ("Only the first" in result.get("note", "")) == (limit < 112)
 
 
 def test_redefined_column_listed_once_as_the_child_has_it(monkeypatch) -> None:
@@ -1349,3 +1355,43 @@ def test_long_choice_lists_get_a_note_ahead_of_the_fields(monkeypatch) -> None:
 
     assert "Narrow search=" in result["note"]
     assert list(result).index("note") < list(result).index("fields")
+
+
+@pytest.mark.asyncio
+async def test_the_fallback_follows_the_status_not_the_wording(monkeypatch) -> None:
+    """A 403 is told by the status api_request records: over HTTP its text is
+    reworded, and an instance's own message can say "(403)" on a 500."""
+
+    def refused_reworded(url: str, params: Dict[str, Any]) -> Any:
+        raise ServiceNowAPIError("<instance> said no", status=403)
+
+    mock = _fixture_sn(
+        "alm_hardware",
+        choice=STATE_CHOICES,
+        sys_choice=refused_reworded,
+        ui_meta=_ui_meta_answer,
+    )
+    data = json.loads(
+        await _call_schema(monkeypatch, "alm_hardware", mock, search="state")
+    )
+    assert data["choices_source"] == "ui_meta"
+
+    def not_a_refusal(url: str, params: Dict[str, Any]) -> Any:
+        raise ServiceNowAPIError("Access denied (403). (quoted)", status=500)
+
+    calls: List[str] = []
+
+    def ui_meta(url: str, params: Dict[str, Any]) -> Any:
+        calls.append(url)
+        return _ui_meta_answer(url, params)
+
+    mock = _fixture_sn(
+        "alm_hardware",
+        choice=STATE_CHOICES,
+        sys_choice=not_a_refusal,
+        ui_meta=ui_meta,
+    )
+    data = json.loads(
+        await _call_schema(monkeypatch, "alm_hardware", mock, search="state")
+    )
+    assert calls == [] and "choices_source" not in data

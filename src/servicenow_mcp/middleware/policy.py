@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from typing import Any, Dict, Optional
+from urllib.parse import unquote
 
 from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
@@ -59,6 +60,8 @@ SAFE_JS_RE = re.compile(
 
 CLASS_TOOLS = frozenset({"list_ci", "get_ci", "create_ci", "update_ci"})
 FIXED_TABLES: Dict[str, str] = {
+    "get_catalog_item": "sc_cat_item",
+    "order_catalog_item": "sc_cat_item",
     "get_ci_relationships": "cmdb_rel_ci",
     "get_current_user": "sys_user",
     "get_system_properties": "sys_properties",
@@ -68,7 +71,13 @@ FIXED_TABLES: Dict[str, str] = {
     "set_current_update_set": "sys_update_set",
     "list_update_set_changes": "sys_update_xml",
 }
-IDENTIFIER_ARGS = ("sys_id", "update_set_sys_id", "relation_type", "field_name")
+IDENTIFIER_ARGS = (
+    "sys_id",
+    "update_set_sys_id",
+    "requested_for",
+    "relation_type",
+    "field_name",
+)
 FIELD_LIST_ARGS = (
     "fields",
     "group_by",
@@ -78,7 +87,27 @@ FIELD_LIST_ARGS = (
     "sum_fields",
 )
 QUERY_ARGS = ("query", "having")
-SCHEMA_URI_RE = re.compile(r"^servicenow://schema/(?P<table>[^/]+)\Z")
+SCHEMA_URI_PREFIX = "servicenow://schema/"
+
+
+def schema_uri_table(uri: str) -> Optional[str]:
+    """The table name a ``servicenow://schema/...`` URI asks for, or None.
+
+    Read the way FastMCP reads it: the query string is dropped and the path is
+    percent-decoded. Everything after the prefix counts, so an odd URI is
+    checked, and refused, rather than passed on unchecked.
+    """
+    if not uri.startswith(SCHEMA_URI_PREFIX):
+        return None
+    return unquote(re.split(r"[?#]", uri[len(SCHEMA_URI_PREFIX) :], maxsplit=1)[0])
+
+
+def loggable_uri(uri: str) -> str:
+    """A resource URI as a log line may show it: no query string, no refused text."""
+    table = schema_uri_table(uri)
+    if table is None:
+        return re.split(r"[?#]", uri, maxsplit=1)[0]
+    return SCHEMA_URI_PREFIX + (table if IDENTIFIER_RE.match(table) else "{table_name}")
 
 
 def _current_config() -> Optional[ServerConfig]:
@@ -101,13 +130,21 @@ def resolve_table(tool_name: str, arguments: Dict[str, Any]) -> Optional[str]:
     return FIXED_TABLES.get(tool_name)
 
 
+def _described(value: Any) -> str:
+    """A refused value by its size, never its text: the refusal reaches the
+    audit line, and the caller already has its own input."""
+    if isinstance(value, str):
+        return f"({len(value)} character{'' if len(value) == 1 else 's'})"
+    return f"({type(value).__name__}, not a string)"
+
+
 def check_identifier(name: str, value: Any) -> None:
     """Reject identifiers that could rewrite a URL path or an encoded query."""
     if value is None:
         return
     if not isinstance(value, str) or not IDENTIFIER_RE.match(value):
         raise PolicyError(
-            f"Invalid {name} {str(value)[:60]!r}: only letters, digits and "
+            f"Invalid {name} {_described(value)}: only letters, digits and "
             "underscores are allowed"
         )
 
@@ -118,9 +155,15 @@ def find_unsafe_js(value: str) -> Optional[str]:
     Every occurrence is checked — a safe helper earlier in the query does not
     excuse an unsafe one later.
     """
+    start = unsafe_js_start(value)
+    return None if start is None else value[start : start + 80]
+
+
+def unsafe_js_start(value: str) -> Optional[int]:
+    """Where the first unsafe ``javascript:`` expression in *value* starts."""
     for match in JS_PREFIX_RE.finditer(value):
         if not SAFE_JS_RE.match(value, match.start()):
-            return value[match.start() : match.start() + 80]
+            return match.start()
     return None
 
 
@@ -130,13 +173,13 @@ def check_query(name: str, value: Any, config: ServerConfig) -> None:
         return
     if not isinstance(value, str):
         return
-    offending = find_unsafe_js(value)
-    if offending is not None:
+    start = unsafe_js_start(value)
+    if start is not None:
         # The query-syntax resource is served only with the skills on.
         see = " (servicenow://help/query-syntax)" if config.skills else ""
         raise PolicyError(
             f"Query rejected: unsafe javascript: expression in {name} "
-            f"({offending!r}). Only GlideSystem date helpers such as "
+            f"(at character {start + 1}). Only GlideSystem date helpers such as "
             "javascript:gs.daysAgo(7), javascript:gs.beginningOfToday() or "
             "javascript:gs.dateGenerate('2026-10-01','start') are allowed; use the "
             f"RELATIVE* operators or ON/BETWEEN ranges instead{see}, "
@@ -160,14 +203,17 @@ def validate_tool_call(
 
     state = arguments.get("state")
     if state is not None and (not isinstance(state, str) or not STATE_RE.match(state)):
-        raise PolicyError(f"Invalid state {str(state)[:60]!r}")
+        raise PolicyError(
+            f"Invalid state {_described(state)}: expected letters, spaces and "
+            "underscores"
+        )
 
     order_by = arguments.get("order_by")
     if order_by is not None and (
         not isinstance(order_by, str) or not ORDER_BY_RE.match(order_by)
     ):
         raise PolicyError(
-            f"Invalid order_by {str(order_by)[:60]!r}: expected a field name, "
+            f"Invalid order_by {_described(order_by)}: expected a field name, "
             "optionally prefixed with '-'"
         )
 
@@ -177,7 +223,7 @@ def validate_tool_call(
             not isinstance(value, str) or not FIELD_LIST_RE.match(value)
         ):
             raise PolicyError(
-                f"Invalid {arg} {str(value)[:60]!r}: expected a comma-separated "
+                f"Invalid {arg} {_described(value)}: expected a comma-separated "
                 "list of field names"
             )
 
@@ -202,7 +248,7 @@ class PolicyMiddleware(Middleware):
     async def on_read_resource(
         self, context: MiddlewareContext, call_next: CallNext
     ) -> Any:
-        match = SCHEMA_URI_RE.match(str(context.message.uri))
-        if match:
-            check_identifier("table name", match.group("table"))
+        table = schema_uri_table(str(context.message.uri))
+        if table is not None:
+            check_identifier("table name", table)
         return await call_next(context)

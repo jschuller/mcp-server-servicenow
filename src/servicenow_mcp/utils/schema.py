@@ -82,12 +82,10 @@ CHOICES_FAILED = (
 def _refused(exc: BaseException) -> bool:
     """Whether a request failed with HTTP 403 itself.
 
-    api_request words a 403 as "Access denied (403)." at the start; other
-    errors can quote a response body that happens to contain "(403)".
+    By the status api_request records, not by the text: an instance's own error
+    message can say "(403)", and over HTTP the text is reworded.
     """
-    return isinstance(exc, ServiceNowAPIError) and str(exc).startswith(
-        "Access denied (403)"
-    )
+    return isinstance(exc, ServiceNowAPIError) and exc.status == 403
 
 
 def choices_refused(table_name: str) -> str:
@@ -478,9 +476,11 @@ def fetch_table_schema(
     remaining = SEARCH_BUDGET if needle else limit
     url = build_url(api_url, "table", "sys_dictionary")
     for table in hierarchy:
-        if remaining <= 0:
-            budget_hit = True
+        if budget_hit:
             break
+        # One row more than the budget tells "exactly full" from "cut". A child
+        # table can redefine columns listed already: those use no budget.
+        page = remaining + 1 + len(seen)
         try:
             response = make_sn_request(
                 "GET",
@@ -489,45 +489,48 @@ def fetch_table_schema(
                 params={
                     "sysparm_query": f"name={table}^internal_type!=collection",
                     "sysparm_fields": DICTIONARY_FIELDS,
-                    # One row more than the budget tells "exactly full" from "cut".
-                    "sysparm_limit": remaining + 1,
+                    "sysparm_limit": page,
                     # internal_type and reference as plain names, not
                     # {"link": "https://<instance>/...", "value": ...}
                     "sysparm_exclude_reference_link": "true",
                 },
             )
         except ServiceNowAPIError as exc:
-            if "(403)" not in str(exc):
+            if exc.status != 403:
                 raise
             # The base system's sys_dictionary ACLs need personalize_dictionary
             # (admin includes it); itil and snc_read_only are not enough.
-            raise ServiceNowAPIError(
-                f"{exc} | Hint: reading table schemas (sys_dictionary) needs the "
+            hint = (
+                "reading table schemas (sys_dictionary) needs the "
                 "personalize_dictionary role"
+            )
+            raise ServiceNowAPIError(
+                f"{exc} | Hint: {hint}",
+                status=exc.status,
+                details={**exc.details, "hint": hint},
+                diagnostics=exc.diagnostics,
             ) from exc
         rows = result_rows(parse_json_response(response, url))
-        cut = len(rows) > remaining
-        kept = 0
-        for row in rows[:remaining]:
+        fresh = []
+        for row in rows:
             name = row.get("element")
             # A column a child table redefines (sys_id on every table, an
             # overridden label) is listed once, as the most specific table has it.
-            if not name or name in seen:
+            # A dictionary row whose element is not a string is no column.
+            if not isinstance(name, str) or not name or name in seen:
                 continue
             seen.add(name)
+            fresh.append(row)
+        for row in fresh[:remaining]:
             fields.append(
                 _field(row, _reference_value(row.get("name")) or table, table_name)
             )
             if _has_choices(row):
                 choice_names.add(str(row.get("element")))
-            kept += 1
-        if cut:
-            # More rows than the budget: anything further down the hierarchy
-            # (or on this table) did not fit.
-            budget_hit = True
-            remaining = 0
-        else:
-            remaining -= kept
+        # More columns than the budget, or a full page that may hide some:
+        # anything further down the hierarchy (or on this table) did not fit.
+        budget_hit = len(fresh) > remaining or len(rows) >= page
+        remaining -= min(len(fresh), remaining)
 
     notes: List[str] = []
     if walk_refused:

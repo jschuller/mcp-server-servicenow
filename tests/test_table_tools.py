@@ -55,8 +55,8 @@ def test_list_records_sends_descending_order_clause(
     assert result == {
         "count": 0,
         "records": [],
-        "list_url": "https://test.service-now.com/incident_list.do"
-        "?sysparm_query=active%3Dtrue%5EORDERBYDESCsys_updated_on",
+        "list_url": "https://test.service-now.com/now/nav/ui/classic/params/target/"
+        "incident_list.do%3Fsysparm_query%3Dactive%253Dtrue%255EORDERBYDESCsys_updated_on",
     }
     make_sn_request.assert_called_once_with(
         "GET",
@@ -297,7 +297,7 @@ def test_list_records_keeps_requested_query_fields(
     assert result == {
         "count": 1,
         "records": rows,
-        "list_url": "https://test.service-now.com/incident_list.do?sysparm_query=active%3Dtrue",
+        "list_url": "https://test.service-now.com/now/nav/ui/classic/params/target/incident_list.do%3Fsysparm_query%3Dactive%253Dtrue",
     }
 
 
@@ -481,10 +481,12 @@ def test_read_tools_display_value(
         "sysparm_offset": 0,
         **extra,
     }
+    make_sn_request.return_value = sn_response({"result": {}})
     table_tools.get_record(
         table_name="incident", sys_id="a" * 32, display_value=display_value
     )
     assert make_sn_request.call_args.kwargs["params"] == extra
+    make_sn_request.return_value = sn_response({"result": []})
     table_tools.aggregate_records(
         table_name="incident", group_by="assignment_group", display_value=display_value
     )
@@ -561,7 +563,7 @@ async def test_display_value_all_rows_match_the_output_schema(
         "count": 1,
         "records": [{key: rows[0][key] for key in ("number", "caller_id")}],
         "display_note": table_tools.DISPLAY_NOTE,
-        "list_url": "https://test.service-now.com/incident_list.do?sysparm_query=vip%3Dtrue",
+        "list_url": "https://test.service-now.com/now/nav/ui/classic/params/target/incident_list.do%3Fsysparm_query%3Dvip%253Dtrue",
     }
     props = tools["list_records"].output_schema["properties"]
     assert props["display_note"]["type"] == "string"
@@ -789,7 +791,8 @@ def _refused_list(monkeypatch: pytest.MonkeyPatch, table_name: str) -> str:
         Mock(
             side_effect=ServiceNowAPIError(
                 f"Access denied (403). The user may lack permissions for this "
-                f"API. URL: {url}"
+                f"API. URL: {url}",
+                status=403,
             )
         ),
     )
@@ -817,3 +820,168 @@ def test_other_refused_tables_get_no_choice_hint(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     assert "personalize_choices" not in _refused_list(monkeypatch, "incident")
+
+
+def _acl_response(rows: list, total: object) -> Mock:
+    response = Mock()
+    response.text = '{"result": []}'
+    response.headers = {"Content-Type": "application/json"}
+    if total is not None:
+        response.headers["X-Total-Count"] = total
+    response.json.return_value = {"result": rows}
+    return response
+
+
+def _list_with_total(
+    monkeypatch: pytest.MonkeyPatch,
+    rows: list,
+    total: object,
+    *,
+    limit: int = 20,
+    offset: int = 0,
+) -> dict:
+    """list_records on incident with an X-Total-Count header of ``total`` (None: absent)."""
+    response = _acl_response(rows, total)
+    monkeypatch.setattr(
+        table_tools,
+        "get_config",
+        lambda: SimpleNamespace(
+            api_url="https://test.service-now.com/api/now", timeout=30
+        ),
+    )
+    monkeypatch.setattr(table_tools, "make_sn_request", Mock(return_value=response))
+    return table_tools.list_records(
+        table_name="incident",
+        query="active=true^priority=1",
+        fields="number",
+        limit=limit,
+        offset=offset,
+    )
+
+
+def test_list_records_names_rows_hidden_by_acls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The PDI case (bench #1): 0 rows, X-Total-Count 17 for an identity whose
+    # row ACLs hide every incident.
+    result = _list_with_total(monkeypatch, [], "17")
+    assert result["count"] == 0
+    assert "counts 17 records" in result["warning"]
+    assert "hide 17 from this identity" in result["warning"]
+    assert "not that there are none" in result["warning"]
+
+
+def test_list_records_names_a_partly_hidden_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows = [{"number": "INC1"}, {"number": "INC2"}]
+    result = _list_with_total(monkeypatch, rows, "5", limit=10, offset=0)
+    assert "hide 3 from this identity" in result["warning"]
+
+
+@pytest.mark.parametrize(
+    ("rows", "total", "limit", "offset"),
+    [
+        # A full page with more to come is paging, not hiding.
+        ([{"number": "INC1"}, {"number": "INC2"}], "40", 2, 0),
+        # The last page ends at the total.
+        ([{"number": "INC3"}], "3", 20, 2),
+        # Everything matched came back.
+        ([{"number": "INC1"}], "1", 20, 0),
+        ([], "0", 20, 0),
+        # No header, or one that isn't a number: no claim.
+        ([], None, 20, 0),
+        ([], "abc", 20, 0),
+    ],
+)
+def test_list_records_no_hidden_rows_warning(
+    monkeypatch: pytest.MonkeyPatch,
+    rows: list,
+    total: object,
+    limit: int,
+    offset: int,
+) -> None:
+    result = _list_with_total(monkeypatch, rows, total, limit=limit, offset=offset)
+    assert "hide" not in result.get("warning", "")
+
+
+def test_hidden_rows_warning_ignores_a_mock_header() -> None:
+    # Tests elsewhere pass a bare Mock response: its headers.get returns a Mock.
+    assert table_tools.hidden_rows_warning(Mock(), 0, 0, 20) is None
+
+
+def test_list_records_counts_hidden_rows_in_this_page_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Row ACLs run after the limit: 3 of a 20-row window came back, so 17 are
+    # hidden; the other 20 are on later pages and may be readable.
+    rows = [{"number": f"INC{i}"} for i in range(3)]
+    result = _list_with_total(monkeypatch, rows, "40", limit=20, offset=0)
+    assert "of the 20 in this page" in result["warning"]
+    assert "hide 17 from this identity" in result["warning"]
+    assert "20 more match past this page" in result["warning"]
+    assert "next_offset if the result has one, else offset=20" in result["warning"]
+
+
+def test_list_records_a_last_short_window_has_no_later_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result = _list_with_total(monkeypatch, [], "25", limit=20, offset=20)
+    assert "of the 5 in this page" in result["warning"]
+    assert "past this page" not in result["warning"]
+
+
+def test_hidden_rows_are_not_called_matches_when_the_filter_was_ignored(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The row carries no ``priority``: ServiceNow ignored that condition.
+    rows = [{"number": "INC1", "active": "true"}]
+    result = _list_with_total(monkeypatch, rows, "40")
+    assert "may be unfiltered: a condition was ignored" in result["warning"]
+    assert "Say that 40 match" not in result["warning"]
+
+
+def test_an_empty_page_says_the_count_may_be_unfiltered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result = _list_with_total(monkeypatch, [], "17")
+    assert "misspelled field in query= is ignored" in result["warning"]
+
+
+def test_an_error_beside_the_rows_is_reported_not_blamed_on_acls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _list_with_total(monkeypatch, [], None)  # sets the config
+    response = _acl_response([], "17")
+    response.json.return_value["error"] = {"message": "Transaction cancelled"}
+    monkeypatch.setattr(table_tools, "make_sn_request", Mock(return_value=response))
+    result = table_tools.list_records(table_name="incident", query="active=true")
+    assert "Transaction cancelled" in result["warning"]
+    assert "access controls" not in result["warning"]
+
+
+def test_a_hidden_field_without_a_query_does_not_make_the_count_unfiltered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _list_with_total(monkeypatch, [], None)  # sets the config
+    response = _acl_response([{"name": "A script"}], "3")
+    monkeypatch.setattr(table_tools, "make_sn_request", Mock(return_value=response))
+    result = table_tools.list_records(table_name="sys_script", fields="name,script")
+    assert "Fields missing from every row: script" in result["warning"]
+    assert "hide 2 from this identity" in result["warning"]
+    assert "Say that 3 match" in result["warning"]
+    assert "unfiltered" not in result["warning"]
+
+
+def test_a_long_error_beside_the_rows_is_clipped_and_masks_the_host(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _list_with_total(monkeypatch, [], None)  # sets the config
+    response = _acl_response([], "17")
+    message = "at test.service-now.com " + "x" * 5000
+    response.json.return_value["error"] = {"message": message}
+    monkeypatch.setattr(table_tools, "make_sn_request", Mock(return_value=response))
+    result = table_tools.list_records(table_name="incident", query="active=true")
+    assert "at <instance> x" in result["warning"]
+    assert "test.service-now.com" not in result["warning"]
+    assert len(result["warning"]) < 1000

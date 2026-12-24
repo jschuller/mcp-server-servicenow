@@ -57,6 +57,7 @@ def _init_services():
 
     # Import tool modules to trigger registration
     import servicenow_mcp.tools.table_tools  # noqa: F401
+    import servicenow_mcp.tools.catalog_tools  # noqa: F401
     import servicenow_mcp.tools.cmdb_tools  # noqa: F401
     import servicenow_mcp.tools.system_tools  # noqa: F401
     import servicenow_mcp.tools.update_set_tools  # noqa: F401
@@ -129,6 +130,27 @@ class TestResourceRegistry:
 
     @pytest.mark.asyncio
     async def test_all_resources_have_description(self) -> None:
+        """Every resource but a skill's supporting files: FastMCP 4.2's skills
+        provider describes SKILL.md (the frontmatter description) and _manifest,
+        and leaves the reference files to their names, as SEP-2640 allows."""
         async with Client(mcp) as client:
             for r in await client.list_resources():
-                assert r.description, f"Resource '{r.uri}' has no description"
+                uri = str(r.uri)
+                if uri.startswith("skill://") and "/references/" in uri:
+                    continue
+                assert r.description, f"Resource '{uri}' has no description"
+
+
+def test_importing_the_server_keeps_fastmcp_listen_default() -> None:
+    """The listen switch-off applies to this server only, not to a host's own."""
+    import fastmcp
+
+    import servicenow_mcp.server  # noqa: F401
+
+    # A fresh read of the defaults and the environment (FASTMCP_*): what any
+    # other server in the process would get had this module never been imported.
+    fresh = type(fastmcp.settings)()
+    assert (
+        fastmcp.settings.enable_subscriptions_listen
+        == fresh.enable_subscriptions_listen
+    )

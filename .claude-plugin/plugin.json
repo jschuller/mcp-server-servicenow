@@ -1,7 +1,7 @@
 {
   "name": "servicenow",
   "displayName": "ServiceNow developer data plane",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "ServiceNow MCP server for Claude Code, GitHub Copilot, Codex and any MCP client: Table API, CMDB, schema, aggregates and update sets, plus four Agent Skills. Read-only mode, OAuth client credentials for headless use, audit log.",
   "author": {
     "name": "Josh Schuller"
@@ -25,7 +25,7 @@
     "servicenow": {
       "command": "uvx",
       "args": [
-        "mcp-server-servicenow==0.9.3"
+        "mcp-server-servicenow==0.9.4"
       ],
       "env": {
         "SERVICENOW_INSTANCE_URL": "${SERVICENOW_INSTANCE_URL}",
@@ -42,7 +42,7 @@
         "SERVICENOW_READ_ONLY": "${SERVICENOW_READ_ONLY:-false}",
         "SERVICENOW_ALLOW_JS_QUERIES": "${SERVICENOW_ALLOW_JS_QUERIES:-false}",
         "SERVICENOW_AUDIT_LOG": "${SERVICENOW_AUDIT_LOG:-stderr}",
-        "SERVICENOW_SKILLS": "${SERVICENOW_SKILLS:-on}"
+        "SERVICENOW_SKILLS": "${SERVICENOW_SKILLS:-off}"
       }
     }
   }

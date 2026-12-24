@@ -11,8 +11,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
 
+from servicenow_mcp.auth.auth_manager import AuthError
 from servicenow_mcp.utils.config import AuthType, ServerConfig
-from servicenow_mcp.utils.http import build_url, parse_json_response
+from servicenow_mcp.utils.http import (
+    ServiceNowAPIError,
+    build_url,
+    error_text,
+    local_error_detail,
+    parse_json_response,
+)
 from servicenow_mcp.utils.user import fetch_current_user, fetch_direct_roles, has_role
 
 OK, WARN, FAIL, INFO = "ok", "warn", "FAIL", "info"
@@ -21,8 +28,13 @@ OK, WARN, FAIL, INFO = "ok", "warn", "FAIL", "info"
 # Table, record, schema and Stats probes work without any application plugin.
 PROBE_TABLE = "sys_user_group"
 
+# Longer than any message http.py writes: hint, URL, two parts of ServiceNow's
+# error (300 characters each) and the diagnostic headers.
+LINE_MAX = 1500
+
 # Prefixes of http.py's messages for a request that never reached a working
-# ServiceNow API (DNS, TLS, refused connection, timeout, a hibernating PDI).
+# ServiceNow API (DNS, TLS, refused connection, timeout, a hibernating PDI, a
+# redirect).
 _UNREACHABLE = (
     "Cannot resolve",
     "TLS certificate",
@@ -30,6 +42,8 @@ _UNREACHABLE = (
     "Retry after token refresh failed",
     "Got HTML",
     "Empty response",
+    "answered with a redirect",
+    "a redirect, which this server does not follow",
 )
 
 
@@ -46,8 +60,19 @@ class Check:
 
 
 def _first_line(exc: BaseException) -> str:
-    text = str(exc).strip().splitlines()
-    return (text[0] if text else type(exc).__name__)[:300]
+    # This server's own request errors are shown whole: they were made safe when
+    # they were written, and end with the URL, ServiceNow's words and the headers.
+    # Anything else goes through error_text(): a library's own text can quote a
+    # response or a header.
+    own = isinstance(exc, (ServiceNowAPIError, AuthError))
+    text = (str(exc) if own else error_text(exc)).strip().splitlines()
+    line = text[0] if text else type(exc).__name__
+    if len(line) <= LINE_MAX:
+        return line
+    # At a word boundary when there is one near the end, and say that it was cut.
+    cut = line[:LINE_MAX]
+    head = cut.rsplit(" ", 1)[0]
+    return (head if len(head) >= LINE_MAX - 100 else cut) + " …"
 
 
 def _is_unreachable(exc: BaseException) -> bool:
@@ -164,7 +189,9 @@ class Doctor:
             self.add(OK, "writes", "snc_read_only: write tools hidden")
         else:
             self.add(
-                INFO, "writes", "write tools listed; your client asks before writes"
+                INFO,
+                "writes",
+                "write tools listed; your client decides which it asks about",
             )
 
     def check_table_read(self) -> bool:
@@ -210,7 +237,7 @@ class Doctor:
         try:
             self.get(url, {"sysparm_query": f"name={PROBE_TABLE}", "sysparm_limit": 1})
         except Exception as exc:
-            if "403" in str(exc):
+            if getattr(exc, "status", None) == 403:
                 self.add(
                     WARN,
                     "schema",
@@ -236,18 +263,21 @@ class Doctor:
         self.add(
             OK,
             "aggregate",
-            "Aggregate API answers (aggregate_records; results still follow table ACLs)",
+            "Aggregate API answers (aggregate_records works; a count can include "
+            "rows this identity can't read)",
         )
 
     def _limit_message(self, api: str, resource: str, exc: BaseException) -> str:
-        message = str(exc)
-        if self.config.auth.type == AuthType.API_KEY and "401" in message:
+        # The recorded status, not the text: a URL or a transaction ID in the
+        # message can contain "401" or "403" too.
+        status = getattr(exc, "status", None)
+        if self.config.auth.type == AuthType.API_KEY and status == 401:
             return (
                 f"{api} {resource} refused the API key (401): an access-policy "
                 f"limit, not a fault. To use it, add a REST API access policy for "
                 f"that API and resource with the key's auth profile"
             )
-        if "403" in message:
+        if status == 403:
             return f"{api} refused (403): the identity lacks a role or an ACL"
         return f"{api}: {_first_line(exc)}"
 
@@ -270,7 +300,9 @@ def run_doctor(config: ServerConfig) -> int:
     """Print every check and return the exit code."""
     _header()
     doctor = Doctor(config)
-    code = doctor.run()
+    # The reader ran --check here, with this instance URL: full error detail.
+    with local_error_detail():
+        code = doctor.run()
     for check in doctor.checks:
         print(check)
     print("result: " + ("OK (auth and a read work)" if code == 0 else "FAILED"))

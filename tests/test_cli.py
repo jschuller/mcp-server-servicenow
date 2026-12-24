@@ -38,6 +38,14 @@ _CLI_ENV_VARS = [
 
 
 @pytest.fixture(autouse=True)
+def _fastmcp_home(monkeypatch, tmp_path):
+    # The OAuth provider stores client state under FastMCP's home folder.
+    import fastmcp
+
+    monkeypatch.setattr(fastmcp.settings, "home", tmp_path / "fastmcp-home")
+
+
+@pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
     for var in _CLI_ENV_VARS:
         monkeypatch.delenv(var, raising=False)
@@ -513,6 +521,104 @@ _OAUTH_ARGV = [
 ]
 
 
+class TestCredentialHeaderValues:
+    """A key that cannot be an HTTP header is refused at start, never repeated."""
+
+    _ARGV = ["x", "--instance-url", "dev1", "--auth-type", "api_key", "--api-key"]
+
+    @pytest.mark.parametrize(
+        "bad",
+        ["key-canary\r", "key-canary\n", " key-canary", "key-canary ", "key\x7fcanary"],
+    )
+    def test_api_key_with_a_line_ending_or_control_character(self, monkeypatch, bad):
+        monkeypatch.setattr("sys.argv", [*self._ARGV, bad])
+        with pytest.raises(ValueError) as refused:
+            cli.create_config(cli.parse_args())
+        assert str(refused.value).startswith("SERVICENOW_API_KEY (--api-key) holds ")
+        assert "canary" not in str(refused.value)
+
+    def test_api_key_from_the_environment_is_trimmed(self, monkeypatch):
+        """An environment value loses its surrounding white space when it is read."""
+        monkeypatch.setenv("SERVICENOW_API_KEY", "key-from-env\r\n")
+        monkeypatch.setattr("sys.argv", self._ARGV[:-1])
+        config = cli.create_config(cli.parse_args())
+        assert config.auth.api_key.api_key == "key-from-env"
+
+    def test_header_name(self, monkeypatch):
+        monkeypatch.setattr(
+            "sys.argv", [*self._ARGV, "k", "--api-key-header", "x-key: canary"]
+        )
+        with pytest.raises(ValueError) as refused:
+            cli.create_config(cli.parse_args())
+        assert str(refused.value) == (
+            "SERVICENOW_API_KEY_HEADER (--api-key-header) is not a valid HTTP "
+            "header name"
+        )
+
+    def test_a_good_key_and_header_pass(self, monkeypatch):
+        monkeypatch.setattr(
+            "sys.argv", [*self._ARGV, "now_Ab12-_.~", "--api-key-header", "X-Key_1"]
+        )
+        config = cli.create_config(cli.parse_args())
+        assert config.auth.api_key.header_name == "X-Key_1"
+
+    def test_main_reports_it_as_a_configuration_error(self, monkeypatch, caplog):
+        monkeypatch.setattr("sys.argv", [*self._ARGV, "key-canary\r"])
+        with caplog.at_level("ERROR"), pytest.raises(SystemExit) as stopped:
+            cli.main()
+        assert stopped.value.code == 1
+        assert "Configuration error: SERVICENOW_API_KEY (--api-key)" in caplog.text
+        assert "canary" not in caplog.text
+
+
+class TestLibraryLogging:
+    """urllib3 and httpx2 log request lines with their query strings on their own."""
+
+    @pytest.fixture(autouse=True)
+    def _restore(self):
+        import logging
+
+        loggers = [logging.getLogger(name) for name in cli.LIBRARY_LOG_LEVELS]
+        levels = [logger.level for logger in loggers]
+        yield
+        for logger, level in zip(loggers, levels):
+            logger.setLevel(level)
+
+    def test_quiet_by_default_and_back_under_debug(self):
+        import logging
+
+        cli.configure_library_logging(debug=False)
+        # urllib3's "Failed to parse headers (url=...)" is a WARNING; httpx2's
+        # "HTTP Request: GET <url>" is INFO.
+        assert not logging.getLogger("urllib3.connection").isEnabledFor(logging.WARNING)
+        assert not logging.getLogger("urllib3.connectionpool").isEnabledFor(
+            logging.WARNING
+        )
+        assert not logging.getLogger("httpx2").isEnabledFor(logging.INFO)
+        cli.configure_library_logging(debug=True)
+        assert logging.getLogger("urllib3").level == logging.NOTSET
+        assert logging.getLogger("httpx2").level == logging.NOTSET
+
+    @pytest.mark.parametrize(("flag", "debug"), [([], False), (["--debug"], True)])
+    def test_main_applies_it_before_anything_runs(self, monkeypatch, flag, debug):
+        monkeypatch.setattr("sys.argv", ["x", *flag, "--check"])
+        monkeypatch.setattr(cli, "run_check", lambda args: 0)
+        with (
+            patch.object(cli, "configure_library_logging") as configured,
+            pytest.raises(SystemExit),
+        ):
+            cli.main()
+        configured.assert_called_once_with(debug)
+
+    def test_debug_help_says_what_it_prints(self, monkeypatch, capsys):
+        monkeypatch.setattr("sys.argv", ["x", "--help"])
+        with pytest.raises(SystemExit):
+            cli.parse_args()
+        text = " ".join(capsys.readouterr().out.split())
+        assert "full query string (filter values included)" in text
+        assert "do not use it with data you would not put in a log" in text
+
+
 class TestOAuthGrantSelection:
     def test_no_user_credentials_selects_client_credentials(self, monkeypatch):
         monkeypatch.setattr("sys.argv", list(_OAUTH_ARGV))
@@ -686,3 +792,269 @@ class TestDotenv:
         mock_run.assert_not_called()
         assert "instance URL" not in caplog.text
         assert "Username and password required" in caplog.text
+
+
+class TestBaseUrlGuardAllowlists:
+    """--mcp-base-url's host passes FastMCP's loopback Host/Origin guard (4.2.9+)."""
+
+    @pytest.fixture(autouse=True)
+    def _no_configured_lists(self, monkeypatch):
+        import fastmcp
+
+        monkeypatch.setattr(fastmcp.settings, "http_allowed_hosts", None)
+        monkeypatch.setattr(fastmcp.settings, "http_allowed_origins", None)
+        monkeypatch.setattr(fastmcp.settings, "http_host_origin_protection", None)
+
+    def test_loopback_bind_allows_the_base_url_host_and_origin(self):
+        got = cli._base_url_guard_allowlists("127.0.0.1", "https://mcp.example.com")
+        assert got == {
+            "allowed_hosts": ["127.0.0.1", "mcp.example.com"],
+            "allowed_origins": ["https://mcp.example.com"],
+        }
+
+    @pytest.mark.parametrize("host", ["0.0.0.0", "::", "192.168.1.5", "mcp.local"])
+    def test_other_binds_get_nothing(self, host):
+        # FastMCP runs no Host check on these binds, so there is nothing to add.
+        assert cli._base_url_guard_allowlists(host, "https://mcp.example.com") == {}
+
+    @pytest.mark.parametrize(
+        "base", [None, "", "mcp.example.com", "ftp://mcp.example.com"]
+    )
+    def test_no_usable_base_url_gets_nothing(self, base):
+        assert cli._base_url_guard_allowlists("127.0.0.1", base) == {}
+
+    @pytest.mark.parametrize(
+        "host", ["localhost", "LOCALHOST", "::1", "[::1]", "127.0.0.2"]
+    )
+    def test_every_loopback_spelling_counts(self, host):
+        assert cli._base_url_guard_allowlists(host, "https://mcp.example.com")
+
+    def test_port_and_userinfo(self):
+        got = cli._base_url_guard_allowlists(
+            "127.0.0.1", "https://user@mcp.example.com:8443/base"
+        )
+        assert got["allowed_hosts"][-1] == "mcp.example.com"
+        assert got["allowed_origins"] == ["https://mcp.example.com:8443"]
+
+    def test_idn_host_is_sent_as_punycode(self):
+        got = cli._base_url_guard_allowlists("127.0.0.1", "https://bücher.example")
+        assert got["allowed_hosts"][-1] == "xn--bcher-kva.example"
+        assert got["allowed_origins"] == ["https://xn--bcher-kva.example"]
+
+    def test_idn_host_uses_the_mapping_clients_use(self):
+        # Python's "idna" codec would allow strasse.example, another domain.
+        got = cli._base_url_guard_allowlists("127.0.0.1", "https://straße.example")
+        assert got["allowed_hosts"][-1] == "xn--strae-oqa.example"
+        assert got["allowed_origins"] == ["https://xn--strae-oqa.example"]
+
+    @pytest.mark.parametrize(
+        "base",
+        [
+            "https://mcp.example.com:abc",
+            "https://mcp.example.com:99999",
+            "https://[::1",
+            "https://mcp.example.com]",
+        ],
+    )
+    def test_malformed_port_gets_nothing(self, base):
+        assert cli._base_url_guard_allowlists("127.0.0.1", base) == {}
+
+    def test_wildcard_host_is_not_widened(self):
+        assert (
+            cli._base_url_guard_allowlists("127.0.0.1", "https://*.example.com") == {}
+        )
+
+    def test_guard_turned_off_gets_nothing(self, monkeypatch):
+        import fastmcp
+
+        monkeypatch.setattr(fastmcp.settings, "http_host_origin_protection", False)
+        assert (
+            cli._base_url_guard_allowlists("127.0.0.1", "https://mcp.example.com") == {}
+        )
+
+    def test_configured_lists_are_kept(self, monkeypatch):
+        import fastmcp
+
+        monkeypatch.setattr(fastmcp.settings, "http_allowed_hosts", ["other.example"])
+        monkeypatch.setattr(
+            fastmcp.settings, "http_allowed_origins", ["https://other.example"]
+        )
+        got = cli._base_url_guard_allowlists("127.0.0.1", "https://mcp.example.com")
+        assert got["allowed_hosts"] == ["other.example", "127.0.0.1", "mcp.example.com"]
+        assert got["allowed_origins"] == [
+            "https://other.example",
+            "https://mcp.example.com",
+        ]
+
+
+class TestBaseUrlGuardServed:
+    """The app cli.main() would serve, driven with raw ASGI requests (nothing listens)."""
+
+    @pytest.fixture(autouse=True)
+    def _no_configured_lists(self, monkeypatch):
+        import fastmcp
+
+        monkeypatch.setattr(fastmcp.settings, "http_allowed_hosts", None)
+        monkeypatch.setattr(fastmcp.settings, "http_allowed_origins", None)
+        monkeypatch.setattr(fastmcp.settings, "http_host_origin_protection", None)
+
+    @staticmethod
+    async def _call(app, bind, method, path, host, origin=None):
+        import asyncio
+        import json
+
+        headers = [(b"host", host.encode())]
+        body = b""
+        if method == "POST":
+            headers += [
+                (b"content-type", b"application/json"),
+                (b"accept", b"application/json, text/event-stream"),
+            ]
+            body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}).encode()
+        if origin:
+            headers.append((b"origin", origin.encode()))
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": method,
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": b"",
+            "headers": headers,
+            "server": (bind, 8765),
+            "client": ("127.0.0.1", 50000),
+            "root_path": "",
+        }
+        sent = False
+        status: dict = {}
+
+        async def receive():
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            await asyncio.sleep(3600)
+
+        async def send(message):
+            if message["type"] == "http.response.start":
+                status["code"] = message["status"]
+
+        try:
+            await asyncio.wait_for(app(scope, receive, send), 5)
+        except asyncio.TimeoutError:
+            pass
+        return status.get("code")
+
+    def _served_app(self, monkeypatch, bind, base="https://mcp.example.com"):
+        import uvicorn
+
+        captured = {}
+
+        async def fake_serve(server, sockets=None):
+            captured["app"] = server.config.app
+
+        monkeypatch.setattr(uvicorn.Server, "serve", fake_serve)
+        monkeypatch.setattr(
+            "sys.argv",
+            [
+                *_BASIC_ARGV,
+                "--transport",
+                "streamable-http",
+                "--host",
+                bind,
+                "--port",
+                "8765",
+                "--mcp-oauth-client-id",
+                "cid",
+                "--mcp-oauth-client-secret",
+                "csecret",
+                "--mcp-base-url",
+                base,
+            ],
+        )
+        cli.main()
+        return captured["app"]
+
+    async def _codes(self, app, bind):
+        wk = "/.well-known/oauth-protected-resource/mcp"
+        async with app.router.lifespan_context(app):
+            return {
+                "base host /mcp": await self._call(
+                    app, bind, "POST", "/mcp", "mcp.example.com"
+                ),
+                "base host + origin /mcp": await self._call(
+                    app,
+                    bind,
+                    "POST",
+                    "/mcp",
+                    "mcp.example.com",
+                    "https://mcp.example.com",
+                ),
+                "base host well-known": await self._call(
+                    app, bind, "GET", wk, "mcp.example.com"
+                ),
+                "bind host well-known": await self._call(
+                    app, bind, "GET", wk, f"{bind}:8765"
+                ),
+                "foreign host /mcp": await self._call(
+                    app, bind, "POST", "/mcp", "evil.example"
+                ),
+                "foreign origin /mcp": await self._call(
+                    app, bind, "POST", "/mcp", "mcp.example.com", "https://evil.example"
+                ),
+            }
+
+    def test_loopback_bind_accepts_the_base_url_and_still_refuses_others(
+        self, monkeypatch, caplog
+    ):
+        caplog.set_level("INFO", logger="servicenow_mcp.cli")
+        import asyncio
+
+        # cli.main() runs its own event loop, so the test itself is synchronous.
+        app = self._served_app(monkeypatch, "127.0.0.1")
+        codes = asyncio.run(self._codes(app, "127.0.0.1"))
+        assert "also accepting mcp.example.com (from --mcp-base-url)" in caplog.text
+        assert codes["base host well-known"] == 200
+        assert codes["bind host well-known"] == 200
+        assert codes["base host /mcp"] not in (403, 421)
+        assert codes["base host + origin /mcp"] not in (403, 421)
+        # The guard is still on for everything else.
+        assert codes["foreign host /mcp"] == 421
+        assert codes["foreign origin /mcp"] == 403
+
+    @pytest.mark.parametrize(
+        "setting, value",
+        [
+            ("http_allowed_hosts", ["mcp.example.com"]),
+            (
+                "http_allowed_origins",
+                ["https://mcp.example.com", "https://app.example.com"],
+            ),
+        ],
+    )
+    def test_log_names_the_base_host_when_already_configured(
+        self, monkeypatch, caplog, setting, value
+    ):
+        import fastmcp
+
+        caplog.set_level("INFO", logger="servicenow_mcp.cli")
+        monkeypatch.setattr(fastmcp.settings, setting, value)
+        self._served_app(monkeypatch, "127.0.0.1")
+        assert "also accepting mcp.example.com (from --mcp-base-url)" in caplog.text
+
+    def test_log_names_an_idn_host_in_punycode(self, monkeypatch, caplog):
+        caplog.set_level("INFO", logger="servicenow_mcp.cli")
+        self._served_app(monkeypatch, "127.0.0.1", base="https://bücher.example")
+        assert (
+            "also accepting xn--bcher-kva.example (from --mcp-base-url)" in caplog.text
+        )
+
+    def test_any_interface_bind_is_still_not_host_checked(self, monkeypatch):
+        import asyncio
+
+        app = self._served_app(monkeypatch, "0.0.0.0")
+        codes = asyncio.run(self._codes(app, "0.0.0.0"))
+        assert codes["foreign host /mcp"] != 421
+        assert codes["base host well-known"] == 200

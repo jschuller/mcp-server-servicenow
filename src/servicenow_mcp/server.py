@@ -5,10 +5,12 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+import fastmcp
 from fastmcp import FastMCP
 
 from servicenow_mcp import __version__
 from servicenow_mcp.auth.auth_manager import AuthManager
+from servicenow_mcp.middleware.api_errors import ApiErrorMiddleware
 from servicenow_mcp.middleware.audit import TRUNCATION_SUFFIX, AuditMiddleware
 from servicenow_mcp.middleware.policy import PolicyMiddleware
 from servicenow_mcp.middleware.read_only_identity import ReadOnlyIdentityMiddleware
@@ -95,13 +97,29 @@ def render_instructions(namespace: str | None = None, *, skills: bool = True) ->
 
 SERVER_INSTRUCTIONS = render_instructions()
 
-mcp = FastMCP("servicenow-mcp", version=__version__, instructions=SERVER_INSTRUCTIONS)
+# FastMCP 4.2.5+ serves subscriptions/listen by default and then advertises
+# listChanged and resources.subscribe on 2026-07-28 connections. This server
+# never sends a change notification (its tools, resources and skills are fixed
+# for the life of the process), so it advertises neither and keeps no listen
+# streams open. The setting is process-wide and read when a server is created,
+# so it is switched off for this server only and restored for any other server
+# the process builds (a host that mounts this one keeps its own default).
+_listen_default = fastmcp.settings.enable_subscriptions_listen
+fastmcp.settings.enable_subscriptions_listen = False
+try:
+    mcp = FastMCP(
+        "servicenow-mcp", version=__version__, instructions=SERVER_INSTRUCTIONS
+    )
+finally:
+    fastmcp.settings.enable_subscriptions_listen = _listen_default
 # The first middleware added is the outermost. Audit wraps everything so policy
-# denials and truncated responses are recorded; policy runs before the tool,
+# denials and truncated responses are recorded; the API-error logger sits inside
+# it, so the audit line still sees the error; policy runs before the tool,
 # then the snc_read_only check hides or refuses write tools; the response
 # limiter stays innermost. Ours read the config lazily per call and no-op until
 # init_services() has run.
 mcp.add_middleware(AuditMiddleware())
+mcp.add_middleware(ApiErrorMiddleware())
 mcp.add_middleware(PolicyMiddleware())
 mcp.add_middleware(ReadOnlyIdentityMiddleware())
 mcp.add_middleware(
@@ -160,11 +178,17 @@ def make_sn_request(
     In read-only mode (``--read-only``) any non-GET request is refused here as
     well, so a future tool that forgets its ``write`` tag cannot mutate data.
     """
-    from servicenow_mcp.utils.http import ServiceNowAPIError, api_request
+    from servicenow_mcp.utils.http import (
+        ServiceNowAPIError,
+        api_request,
+        error_target,
+    )
 
     if _config is not None and _config.read_only and method.upper() != "GET":
         raise ServiceNowAPIError(
-            f"Server is in read-only mode (--read-only); refusing {method.upper()} {url}"
+            "Server is in read-only mode (--read-only); "
+            f"refusing {method.upper()} {error_target(url)}",
+            details={"kind": "read_only", "method": method.upper()},
         )
 
     bearer = get_sn_bearer_token()

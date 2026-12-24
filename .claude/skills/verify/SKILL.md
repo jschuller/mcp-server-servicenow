@@ -29,7 +29,7 @@ edit `uv.lock` to make it pass (`--frozen` keeps it as it is).
 
 | Tier | Flag | Cost | What it checks |
 |---|---|---|---|
-| Offline | none (always runs) | Free; no network, no instance, no credentials; under a minute | `lint` (ruff check and ruff format on src/, tests/, scripts/), `types` (mypy), `unit-tests` (pytest without tests/integration), `contract` (docs/contract.json and docs/tools.md match the server), `eval-mocks` (regenerating each plugin's mocks in a copy changes and adds nothing under `evals/mocks`), `skills` (CI's strict `--validate-skills` on src/servicenow_mcp/skills, the repository and examples; citations need the network and run in CI only), `app-stdio` (starts the real CLI over stdio against an unreachable `.invalid` instance, lists the tools and reads the server instructions), `result-size` (`get_table_schema(table_name="change_request")` against real dictionary fixtures must stay under 10,000 characters and still name `task_effective_number`) |
+| Offline | none (always runs) | Free; no instance, no credentials; under a minute. The build in `dist-files` downloads `hatchling` from PyPI when uv has not cached it | `lint` (ruff check and ruff format on src/, tests/, scripts/), `types` (mypy), `unit-tests` (pytest without tests/integration), `contract` (docs/contract.json and docs/tools.md match the server), `eval-mocks` (regenerating each plugin's mocks in a copy changes and adds nothing under `evals/mocks`), `skills` (CI's strict `--validate-skills` on src/servicenow_mcp/skills, the repository and examples; citations need the network and run in CI only), `app-stdio` (starts the real CLI over stdio against an unreachable `.invalid` instance, lists the tools and reads the server instructions), `result-size` (`get_table_schema(table_name="change_request")` against real dictionary fixtures must stay under 10,000 characters and still name `task_effective_number`), `dist-files` (builds the sdist and the wheel with `uv build` and compares their file lists with `scripts/dist-files.txt`; after an intended change, `--write-dist-files` rewrites the list), `private-names` (searches the tracked files and the built sdist and wheel for the names in a private list kept outside the repository, `VERIFY_PRIVATE_NAMES`, else `private-names.txt` in `~/.config/mcp-server-servicenow/`; prints counts and paths, never a name; SKIP when there is no list) |
 | Live | `--live` | A few minutes of reads on a ServiceNow instance; changes nothing | `live-check` (`mcp-server-servicenow --check`), `live-smoke` (`scripts/stdio_smoke.py --profile readonly`), `live-result-size` (the same size probe against the instance, over stdio) |
 | Evals | `--evals` | Spends model usage, capped at 5 USD; run only when the user asks for it | `evals`: the behaviour-eval line from RELEASING.md (`claude plugin eval . … --max-cost-usd 5`) |
 
@@ -43,21 +43,23 @@ The live tier reads the instance URL and credentials from the environment only
 `SERVICENOW_PASSWORD`, or `SERVICENOW_CLIENT_ID` and `SERVICENOW_CLIENT_SECRET`). It never reads
 a `.env` file, and it shows no credential values. When the variables are missing, the tier is one
 FAIL line that says so. Start the command under a secret-store launcher, never with values typed on
-the command line. On the maintainer's machine, load the `servicenow-homelab` skill first: it names
-the instance, the read-only identity and the `with-secrets` line to use. Do not copy those names
-into this repository, which is public. `get_table_schema` needs the `personalize_dictionary`
+the command line. On the maintainer's machine, the private notes name the instance, the read-only identity and the
+launcher line to use. Do not copy those names into this repository, which is public. `get_table_schema` needs the `personalize_dictionary`
 role, so `live-result-size` fails with a 403 for an identity without it; the FAIL line says so.
 
 ## Reading the output
 
-- One line per check: `PASS <name> (<seconds>s) - <evidence>` or
-  `FAIL <name> (<seconds>s) - <evidence>`. Every check runs, even after a failure.
+- One line per check: `PASS <name> (<seconds>s) - <evidence>`,
+  `FAIL <name> (<seconds>s) - <evidence>`, or `SKIP <name> …` for a check that cannot run on
+  this machine (today only `private-names`, without its list). Every check runs, even after a
+  failure. A skipped check neither passes nor fails, and the verdict names it.
 - After the list, the last 30 lines of each failing check's output, under
   `--- FAIL <name>: last 30 lines ---`. Start a fix there. With `--evals`, the eval run's own
   summary follows under `--- evals: summary ---`.
 - The last line is the verdict, for example
-  `VERIFY: PASS - scripts/verify.py (offline) - 8/8 checks` or
-  `VERIFY: FAIL - scripts/verify.py (offline) - 7/8 checks; failed: result-size`.
+  `VERIFY: PASS - scripts/verify.py (offline) - 10/10 checks`,
+  `VERIFY: PASS - scripts/verify.py (offline) - 9/9 checks; skipped: private-names` or
+  `VERIFY: FAIL - scripts/verify.py (offline) - 9/10 checks; failed: result-size`.
   The exit code is 0 only for `VERIFY: PASS`.
 
 ## Reporting
