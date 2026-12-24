@@ -181,6 +181,12 @@ def _sn_error(response: "requests.Response", url: str = "") -> Dict[str, str]:
     return found
 
 
+def sn_error_message(response: "requests.Response", url: str) -> str:
+    """The message of a JSON error that came with a 200 answer, clipped and
+    masked as in this module's own errors; "" when there is none."""
+    return _sn_error(response, url).get("sn_message", "")
+
+
 def _body_summary(response: "requests.Response", url: str = "") -> str:
     """What a body was, never what it said: its content type, length and shape.
 

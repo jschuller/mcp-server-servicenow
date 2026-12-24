@@ -958,3 +958,30 @@ def test_an_error_beside_the_rows_is_reported_not_blamed_on_acls(
     result = table_tools.list_records(table_name="incident", query="active=true")
     assert "Transaction cancelled" in result["warning"]
     assert "access controls" not in result["warning"]
+
+
+def test_a_hidden_field_without_a_query_does_not_make_the_count_unfiltered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _list_with_total(monkeypatch, [], None)  # sets the config
+    response = _acl_response([{"name": "A script"}], "3")
+    monkeypatch.setattr(table_tools, "make_sn_request", Mock(return_value=response))
+    result = table_tools.list_records(table_name="sys_script", fields="name,script")
+    assert "Fields missing from every row: script" in result["warning"]
+    assert "hide 2 from this identity" in result["warning"]
+    assert "Say that 3 match" in result["warning"]
+    assert "unfiltered" not in result["warning"]
+
+
+def test_a_long_error_beside_the_rows_is_clipped_and_masks_the_host(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _list_with_total(monkeypatch, [], None)  # sets the config
+    response = _acl_response([], "17")
+    message = "at test.service-now.com " + "x" * 5000
+    response.json.return_value["error"] = {"message": message}
+    monkeypatch.setattr(table_tools, "make_sn_request", Mock(return_value=response))
+    result = table_tools.list_records(table_name="incident", query="active=true")
+    assert "at <instance> x" in result["warning"]
+    assert "test.service-now.com" not in result["warning"]
+    assert len(result["warning"]) < 1000
