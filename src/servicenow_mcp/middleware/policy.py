@@ -60,6 +60,8 @@ SAFE_JS_RE = re.compile(
 
 CLASS_TOOLS = frozenset({"list_ci", "get_ci", "create_ci", "update_ci"})
 FIXED_TABLES: Dict[str, str] = {
+    "get_catalog_item": "sc_cat_item",
+    "order_catalog_item": "sc_cat_item",
     "get_ci_relationships": "cmdb_rel_ci",
     "get_current_user": "sys_user",
     "get_system_properties": "sys_properties",
@@ -69,7 +71,13 @@ FIXED_TABLES: Dict[str, str] = {
     "set_current_update_set": "sys_update_set",
     "list_update_set_changes": "sys_update_xml",
 }
-IDENTIFIER_ARGS = ("sys_id", "update_set_sys_id", "relation_type", "field_name")
+IDENTIFIER_ARGS = (
+    "sys_id",
+    "update_set_sys_id",
+    "requested_for",
+    "relation_type",
+    "field_name",
+)
 FIELD_LIST_ARGS = (
     "fields",
     "group_by",

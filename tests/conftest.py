@@ -76,6 +76,7 @@ def init_test_services(**overrides: Any) -> ServerConfig:
     init_services(config)
 
     import servicenow_mcp.resources  # noqa: F401
+    import servicenow_mcp.tools.catalog_tools  # noqa: F401
     import servicenow_mcp.tools.cmdb_tools  # noqa: F401
     import servicenow_mcp.tools.system_tools  # noqa: F401
     import servicenow_mcp.tools.table_tools  # noqa: F401

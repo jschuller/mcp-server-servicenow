@@ -4,8 +4,8 @@
 
 ## [0.9.4] - 2026-12-24
 
-Safer errors and requests, compact table schemas with field search and choice values, and skills
-that clients can discover.
+Service Catalog orders, safer errors and requests, compact table schemas with field search and
+choice values, and skills that clients can discover.
 
 ### Upgrade notes
 Details are in the sections below. Check these before you upgrade:
@@ -16,6 +16,11 @@ Details are in the sections below. Check these before you upgrade:
   public URL, or requests get 421. A browser client on another origin needs that origin in
   `FASTMCP_HTTP_ALLOWED_ORIGINS`, or it gets 403.
 - **Your code reads `get_table_schema` results:** fields are compact, and `max_length` is gone.
+- **Your identity can write:** there is a new write tool, `order_catalog_item`, which places real
+  orders. `--read-only` hides it like the others; an allowlist of tools in your client needs the two
+  new names.
+- **Your code parses `list_url`:** it now opens the list inside the instance's navigation, with the
+  list page percent-encoded.
 - **Your code reads error text:** API failures are MCP tool errors (`isError: true`), without the
   `Error calling tool` prefix.
 - **You use the Claude Code plugin:** its server no longer serves a second copy of the skills
@@ -122,6 +127,18 @@ Details are in the sections below. Check these before you upgrade:
   query over 4,000 characters is logged as `<query of N characters, not logged>`.
 
 ### Added
+- **`get_catalog_item` and `order_catalog_item`: place a Service Catalog order.** An order goes
+  through the Service Catalog API's Order Now, so it gets its price and starts its approvals and
+  fulfilment. Before, a model could only create `sc_request` and `sc_req_item` rows, which look
+  like an order and start nothing. Answers are checked against the item first: a wrong one orders
+  nothing and the error lists the valid names and choices (at most 25 of each; that text is also
+  in the log and audit lines, and never holds the answer given). When ServiceNow's reply is missing
+  or unclear, the error says the order may exist and how to look before ordering again. `--read-only` hides
+  `order_catalog_item` like the other write tools.
+- **A write names fields missing from the saved record.** `create_record`, `update_record`,
+  `create_ci` and `update_ci` return a `warning` naming fields you sent that the saved record
+  doesn't carry: the table has no such field, or this identity can't read it. A field that came
+  back with its old value gets no warning.
 - **The skills are discoverable through the MCP skills extension (SEP-2640).** On a 2026-07-28
   connection the server declares `io.modelcontextprotocol/skills` and answers `skills/list` and
   `skills/get`: each of the four skills with its frontmatter as written (`name`, `description`,
@@ -209,6 +226,10 @@ Details are in the sections below. Check these before you upgrade:
   2025-03-26, and that the tools, the resources and a tool call work on that session.
 
 ### Changed
+- **`list_url` opens inside the instance's navigation** (`/now/nav/ui/classic/params/target/…`),
+  the form its own menus use, with the list page percent-encoded as one path segment. **Changes
+  what a client that parses `list_url` sees:** it was the bare page
+  (`/incident_list.do?sysparm_query=…`).
 - **The sdist is built from an allowlist** (`only-include` in `pyproject.toml`) instead of an
   exclude list, so a new file in the repository stays off PyPI unless it is named there. Compared
   with 0.9.3, the sdist no longer holds `RELEASING.md` and adds `scripts/contract.py` and
@@ -293,6 +314,10 @@ Details are in the sections below. Check these before you upgrade:
   your own plugin to get the new text.
 
 ### Fixed
+- **`list_records` says when access controls hide rows.** ServiceNow counts matches before row ACLs
+  run (`X-Total-Count`) and then leaves the hidden rows out without an error, so a short or empty
+  page looked like "none exist". The `warning` now gives the count, how many rows of this page are
+  hidden from the identity, and the `offset` of any later page.
 - `--check` reads the HTTP status of a failed probe instead of searching the message for "401" or
   "403", which a record ID or a transaction ID can contain. Its aggregate line now says that a
   count can include rows the identity can't read; it used to say that results follow table ACLs.

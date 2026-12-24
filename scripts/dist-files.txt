@@ -54,6 +54,7 @@ sdist src/servicenow_mcp/skills/servicenow-cmdb/references/cmdb-tables.md
 sdist src/servicenow_mcp/skills/servicenow-cmdb/references/csdm5.md
 sdist src/servicenow_mcp/tools/__init__.py
 sdist src/servicenow_mcp/tools/annotations.py
+sdist src/servicenow_mcp/tools/catalog_tools.py
 sdist src/servicenow_mcp/tools/cmdb_tools.py
 sdist src/servicenow_mcp/tools/results.py
 sdist src/servicenow_mcp/tools/system_tools.py
@@ -102,6 +103,7 @@ wheel servicenow_mcp/skills/servicenow-cmdb/references/cmdb-tables.md
 wheel servicenow_mcp/skills/servicenow-cmdb/references/csdm5.md
 wheel servicenow_mcp/tools/__init__.py
 wheel servicenow_mcp/tools/annotations.py
+wheel servicenow_mcp/tools/catalog_tools.py
 wheel servicenow_mcp/tools/cmdb_tools.py
 wheel servicenow_mcp/tools/results.py
 wheel servicenow_mcp/tools/system_tools.py

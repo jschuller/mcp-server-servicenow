@@ -1322,7 +1322,10 @@ async def test_a_malformed_answer_reaches_no_error_text_log_or_audit_line(
         assert said.endswith("the instance is awake.")
     assert bad_header.is_error is False
     # Nothing in FILTER needs percent-encoding, so it appears as it is.
-    link = f"{fake_instance}/x_badheader_list.do?sysparm_query={FILTER}"
+    link = (
+        f"{fake_instance}/now/nav/ui/classic/params/target/"
+        f"x_badheader_list.do%3Fsysparm_query%3D{FILTER}"
+    )
     assert bad_header.structured_content == {
         "count": 0,
         "records": [],

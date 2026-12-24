@@ -15,6 +15,9 @@ and any other body is described by its content type, its length and whether
 it parsed. A query string is never shown: it can carry filter values. And the
 text of a requests, urllib3 or http.client exception is never used: it can
 quote either of those, or a header this server sent (``utils/causes.py``).
+One exception to the first: when ``order_catalog_item`` refuses an answer, its
+error names the item's own questions and choices, a few of them, never the
+answer given.
 
 That is a statement about this server's own text. The libraries below it log
 on their own: the CLI keeps them quiet at the default level, and ``--debug``
@@ -23,6 +26,7 @@ lets them print request lines with their query strings.
 A successful result is not error text: ``list_records`` and ``aggregate_records``
 return ``list_url``, the link to the same rows in the instance's list view, and
 it carries the host and the query on purpose, on every transport.
+``order_catalog_item`` returns ``request_url``, which carries the host too.
 """
 
 import logging
@@ -179,6 +183,12 @@ def _sn_error(response: "requests.Response", url: str = "") -> Dict[str, str]:
         if isinstance(value, str) and value.strip():
             found[f"sn_{key}"] = _clip_masked(value, response, url)
     return found
+
+
+def sn_error_message(response: "requests.Response", url: str) -> str:
+    """The message of a JSON error that came with a 200 answer, clipped and
+    masked as in this module's own errors; "" when there is none."""
+    return _sn_error(response, url).get("sn_message", "")
 
 
 def _body_summary(response: "requests.Response", url: str = "") -> str:
@@ -374,6 +384,30 @@ def build_url(base: str, *segments: str) -> str:
     them means ``../`` or ``?sysparm_query=`` can never rewrite the request path.
     """
     return base + "".join("/" + quote(str(segment), safe="") for segment in segments)
+
+
+def instance_base(api_url: str) -> str:
+    """The instance's address, without the ``/api/now`` of the Table API."""
+    return api_url[: -len("/api/now")] if api_url.endswith("/api/now") else api_url
+
+
+def ui_url(api_url: str, page: str) -> str:
+    """The address of a classic ``page`` (``x_list.do?…``) inside the instance's
+    navigation, the form its own menus and "copy link" use.
+
+    The page is percent-encoded whole, as one path segment: left plain, its
+    query string would belong to the outer page, which ignores it.
+    """
+    return (
+        f"{instance_base(api_url)}/now/nav/ui/classic/params/target/"
+        f"{quote(page, safe='')}"
+    )
+
+
+def record_url(api_url: str, table_name: str, sys_id: str) -> str:
+    """The form of one record."""
+    page = f"{quote(table_name, safe='')}.do?sys_id={quote(sys_id, safe='')}"
+    return ui_url(api_url, page)
 
 
 _TABLE_RECORD_PATH = re.compile(r"/api/now/table/[^/?]+/[0-9a-f]{32}(?:$|\?)")

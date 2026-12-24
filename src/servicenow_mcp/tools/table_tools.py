@@ -19,6 +19,8 @@ from servicenow_mcp.utils.http import (
     build_url,
     parse_json_response,
     result_rows,
+    sn_error_message,
+    ui_url,
 )
 from servicenow_mcp.utils.records import record_result, stats_result
 from servicenow_mcp.utils.user import has_role
@@ -198,10 +200,9 @@ def list_url(api_url: str, table_name: str, query: str) -> str:
     underscore turns ``assigned_toISEMPTY`` into a column that doesn't exist,
     which the list ignores).
     """
-    instance = api_url[: -len("/api/now")] if api_url.endswith("/api/now") else api_url
-    return (
-        f"{instance}/{quote(table_name, safe='')}_list.do"
-        f"?sysparm_query={quote(query, safe='')}"
+    return ui_url(
+        api_url,
+        f"{quote(table_name, safe='')}_list.do?sysparm_query={quote(query, safe='')}",
     )
 
 
@@ -491,6 +492,79 @@ SYS_CHOICE_HINT = (
 )
 
 
+def hidden_rows_warning(
+    response: Any, rows: int, offset: int, limit: int, *, unfiltered: bool = False
+) -> Optional[str]:
+    """The warning for a short page that ServiceNow says is not the end, or None.
+
+    X-Total-Count counts the rows that match the query before row ACLs run, so
+    a page shorter than ``limit`` that ends before the total means rows were
+    hidden from this identity, not that they don't exist. A full page with
+    more to come is ordinary paging and gets no warning. A missing or
+    non-numeric header means no warning. ``unfiltered``: a condition of the
+    query may have been ignored, so the total may count more than was asked.
+    """
+    headers = getattr(response, "headers", None)
+    try:
+        raw = headers.get("X-Total-Count") if headers is not None else None
+        total = int(raw) if isinstance(raw, (str, int)) else None
+    except (TypeError, ValueError):
+        total = None
+    if total is None or rows >= limit or offset + rows >= total:
+        return None
+    # ServiceNow applies row ACLs after the limit: only this window's rows can
+    # be known to be hidden; rows past it may still be readable on a later page.
+    window = min(limit, total - offset)
+    text = (
+        f"ServiceNow counts {total} records matching this query "
+        f"(X-Total-Count); of the {window} in this page, access controls hide "
+        f"{window - rows} from this identity."
+    )
+    later = total - offset - limit
+    if later > 0:
+        # The size limit may cut this page later on, and then says where to go on.
+        text += (
+            f" {later} more match past this page: before counting, read on from "
+            f"next_offset if the result has one, else offset={offset + limit}."
+        )
+    if unfiltered:
+        return text + " That count may be unfiltered: a condition was ignored."
+    if not rows:
+        text += (
+            " A misspelled field in query= is ignored without an error, and then "
+            "the count is unfiltered."
+        )
+    return text + (
+        f" Say that {total} match and the hidden ones are not visible to this "
+        "identity, not that there are none or fewer; aggregate_records without "
+        "group_by can count them."
+    )
+
+
+def _may_be_unfiltered(
+    fields: Optional[str], query_names: List[str], unknown: int, records: List[Any]
+) -> bool:
+    """Whether ServiceNow may have ignored a condition of the query: a term that
+    names no column, or a query field that no returned row carries."""
+    rows = [row for row in records if isinstance(row, dict)]
+    # Without fields=, only a dot-walk's first segment can be checked.
+    names = query_names if fields else [name.split(".")[0] for name in query_names]
+    return bool(unknown or (rows and _missing_names(names, rows)))
+
+
+def _partial_answer_warning(data: Any, response: Any, url: str) -> Optional[str]:
+    """ServiceNow can send rows and an error in one 200 answer, for example when
+    it stopped a slow query: the page is short for that reason."""
+    if not (isinstance(data, dict) and data.get("error")):
+        return None
+    message = sn_error_message(response, url)
+    return (
+        "ServiceNow reported an error with these rows"
+        + (f": {message}" if message else "")
+        + ". Records may be missing: narrow the query and read again."
+    )
+
+
 @mcp.tool(tags={"read", "table"}, annotations=annotations.READ)
 def list_records(
     table_name: Annotated[
@@ -558,9 +632,15 @@ def list_records(
         raise
     data = parse_json_response(response, url)
     result = result_rows(data)
+    field_warning = list_warning(table_name, fields, query_names, unknown, result)
+    unfiltered = _may_be_unfiltered(fields, query_names, unknown, result)
     warnings = [
-        list_warning(table_name, fields, query_names, unknown, result),
+        field_warning,
         history_warning(table_name, result, offset, config),
+        _partial_answer_warning(data, response, url)
+        or hidden_rows_warning(
+            response, len(result), offset, limit, unfiltered=unfiltered
+        ),
     ]
     drop_added_fields(result, added)
     payload: RecordList = {"count": len(result), "records": result}
@@ -606,6 +686,28 @@ def get_record(
     return record_result(parse_json_response(response, url))
 
 
+def saved_record(
+    table_name: str, data: Dict[str, Any], record: Dict[str, Any]
+) -> Dict[str, Any]:
+    """A write tool's result, with a warning for fields the answer doesn't carry.
+
+    The Table API ignores a field the table doesn't have and answers 200/201,
+    so without this a write that lost a value looks like one that kept it.
+    Field names are echoed, values never.
+    """
+    payload: Dict[str, Any] = {"sys_id": record.get("sys_id"), "record": record}
+    lost = [name for name in data if name not in record]
+    if record and lost:
+        payload["warning"] = (
+            f"Not in the saved record: {_shown(lost)}. ServiceNow ignores a field "
+            f"that {_echo(table_name)} doesn't have, without an error, and leaves "
+            "out one this identity can't read, so do not report "
+            + _plural(lost, "it", "them")
+            + " as saved. get_table_schema with search= finds a field's real name."
+        )
+    return payload
+
+
 @mcp.tool(tags={"write", "table"}, annotations=annotations.CREATE)
 def create_record(
     table_name: Annotated[str, Field(description="The ServiceNow table name")],
@@ -619,7 +721,7 @@ def create_record(
     url = build_url(config.api_url, "table", table_name)
     response = make_sn_request("POST", url, config.timeout, json_data=data)
     result = record_result(parse_json_response(response, url))
-    return {"sys_id": result.get("sys_id"), "record": result}
+    return saved_record(table_name, data, result)
 
 
 @mcp.tool(tags={"write", "table"}, annotations=annotations.UPDATE)
@@ -636,7 +738,7 @@ def update_record(
     url = build_url(config.api_url, "table", table_name, sys_id)
     response = make_sn_request("PATCH", url, config.timeout, json_data=data)
     result = record_result(parse_json_response(response, url))
-    return {"sys_id": result.get("sys_id"), "record": result}
+    return saved_record(table_name, data, result)
 
 
 @mcp.tool(tags={"write", "table"}, annotations=annotations.DELETE)

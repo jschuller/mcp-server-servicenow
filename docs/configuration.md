@@ -192,7 +192,7 @@ Pass secrets as environment variables, not CLI args: `--password`, `--client-sec
 
 | Variable | CLI Arg | Description |
 |----------|---------|-------------|
-| `SERVICENOW_READ_ONLY` | `--read-only` | Hide the 7 write tools and refuse non-GET requests (default: off) |
+| `SERVICENOW_READ_ONLY` | `--read-only` | Hide the 8 write tools and refuse non-GET requests (default: off) |
 | `SERVICENOW_ALLOW_JS_QUERIES` | `--allow-js-queries` | Permit arbitrary `javascript:` in caller queries (default: only `gs.*` date helpers) |
 | `SERVICENOW_AUDIT_LOG` | `--audit-log` | `stderr` (default), `off`, or a file path for the JSON audit log |
 

@@ -608,6 +608,7 @@ async def offline_schema_call(fake: FakeTableAPI) -> Tuple[str, bool]:
         )
     )
     import servicenow_mcp.resources  # noqa: F401  (registers resources and skills)
+    import servicenow_mcp.tools.catalog_tools  # noqa: F401
     import servicenow_mcp.tools.cmdb_tools  # noqa: F401
     import servicenow_mcp.tools.system_tools  # noqa: F401
     import servicenow_mcp.tools.table_tools  # noqa: F401
