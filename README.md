@@ -139,7 +139,7 @@ Codex, opencode, Antigravity, Cursor, pi, the Claude Code plugin and keeping the
 
 ### 4. Check it works
 
-Ask: *"List the 5 most recent incidents."* The start-here user holds `snc_read_only`, so the server lists only the 14 read-only tools. Give the user write roles (and remove `snc_read_only`) and the 8 write tools appear; your client asks before each write.
+Ask: *"List the 5 most recent incidents."* The start-here user holds `snc_read_only`, so the server lists only the 14 read-only tools. Give the user write roles (and remove `snc_read_only`) and the 8 write tools appear; your client decides which of them it asks about ([who approves writes](#safety-and-governance)).
 
 No answer? Run the same configuration with `--check`. It makes read-only requests, prints one line per check (instance reachable, identity, roles, table read, schema, aggregates) and never prints a secret:
 
@@ -195,7 +195,7 @@ ServiceNow's ACLs decide what the user can do; the server adds nothing on top.
 | You want | Roles | Run with |
 |---|---|---|
 | Read ITSM and CMDB data (the [start-here](#2-create-an-integration-user) user) | `itil` + `snc_read_only` | no flag: write tools are hidden for `snc_read_only` |
-| …and create or update incidents and CIs | `itil` (no `snc_read_only`) | no flag; the client asks before writes (`--read-only` on clients that don't ask) |
+| …and create or update incidents and CIs | `itil` (no `snc_read_only`) | no flag; the client decides what it asks about: Codex creates records without asking (`--read-only` where it must not write) |
 | …and delete incidents, problems, changes | add `itil_admin` | |
 | Table schemas | add `personalize_dictionary` | |
 | Choice values from `sys_choice` | add `personalize_choices` | without it, `get_table_schema` reads them from the form's UI metadata |
@@ -209,7 +209,7 @@ Per-tool detail: [roles per tool](https://github.com/jschuller/mcp-server-servic
 - **Read-only identities see read-only tools** — when the user holds `snc_read_only` the write tools are hidden without a flag. A convenience, not a control: ServiceNow refuses those writes anyway.
 - **Table scope lives in ServiceNow** — ACLs and REST API access policies on the integration user decide which tables and fields it can read, dot-walks included.
 - **Audit log** — one JSON line per tool call or resource read: who, which table, outcome; written fields by name only, never their values, and secret-like values in queries masked.
-- **Your client approves writes** — every tool is annotated read-only or destructive, so Claude Code, Copilot and Codex ask before a write. Clients that don't ask (opencode by default, pi) need a read-only identity, or `--read-only` when the identity can write.
+- **Your client approves writes** — every tool says whether it only reads, creates, or changes and deletes. Claude Code and Copilot ask before every write; Codex asks before an update, a delete or an order, but creates records without asking. Clients that don't ask (opencode by default, pi) need a read-only identity, or `--read-only` when the identity can write.
 
 Flags and environment variables: [configuration](https://github.com/jschuller/mcp-server-servicenow/blob/main/docs/configuration.md#safety-rails).
 

@@ -12,7 +12,9 @@ from typing import Any
 from unittest.mock import Mock
 
 import pytest
+from fastmcp import Client
 
+from servicenow_mcp.server import mcp
 from servicenow_mcp.tools import table_tools
 from servicenow_mcp.utils import flow_values
 from servicenow_mcp.utils.flow_values import (
@@ -93,6 +95,20 @@ def test_a_value_stored_as_false_is_not_shown_as_empty() -> None:
     ]
 
 
+def test_an_object_that_was_entered_is_kept_whole() -> None:
+    entered = {"enabled": False, "id": 5, "parameter": "", "value": 1}
+    stored = [{"name": "body", "value": entered, "mandatory": False}]
+    assert decoded_field(packed(stored))["decoded"] == [
+        {"name": "body", "value": entered}
+    ]
+
+
+def test_a_value_installed_from_xml_keeps_its_line_breaks_and_is_decoded() -> None:
+    text = packed(INPUTS)
+    lines = "\n      ".join(["", text[:76], text[76:], ""])
+    assert decoded_field(lines) == {"decoded": READABLE, "note": NOTE}
+
+
 def nested(depth: int) -> bytes:
     return b"[" * depth + b"]" * depth
 
@@ -109,6 +125,12 @@ def nested(depth: int) -> bytes:
         packed(INPUTS)[:-40],  # cut off
         packed(b"not json"),
         packed(b"\xff\xfe"),
+        packed(rb'[{"value": "half an emoji \ud83d"}]'),
+        packed(b'[{"value": NaN}]'),
+        packed(b'[{"value": 1e999}]'),
+        packed(b'[{"value": ' + b"[" * 200 + b"]" * 200 + b"}]"),
+        base64.b64encode(gzip.compress(b"[]") + gzip.compress(b"[1]")).decode(),
+        base64.b64encode(gzip.compress(b"[]") + b"more").decode(),
         packed("a JSON string"),
         packed(nested(200)),
         packed(nested(100_000)),
@@ -127,6 +149,42 @@ def test_a_value_that_expands_past_the_limit_is_not_decoded(
     assert decoded_field(stored) != stored
     monkeypatch.setattr(flow_values, "_MAX_DECODED", 5000)
     assert decoded_field(stored) == stored
+
+
+def test_one_call_decodes_up_to_a_total_and_leaves_the_rest(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stored = packed([{"name": "a" * 5000}])
+    size = len(json.dumps([{"name": "a" * 5000}]))
+    for total, count in ((2 * size, 2), (2 * size + 10, 2), (3 * size, 3)):
+        monkeypatch.setattr(flow_values, "_MAX_PER_CALL", total)
+        rows = [{"values": stored} for _ in range(4)]
+        decode_flow_inputs(TABLE, rows)
+        assert [row["values"] == stored for row in rows] == [
+            n >= count for n in range(4)
+        ]
+
+
+@pytest.mark.parametrize(
+    ("char", "is_decoded"), [("x", True), ("\u00e9", True), ('"', False)]
+)
+async def test_a_large_value_never_empties_the_response(
+    monkeypatch: pytest.MonkeyPatch, char: str, is_decoded: bool
+) -> None:
+    # A quote is escaped once in the stored JSON and again in the text copy.
+    length = (flow_values._MAX_DECODED - 100) // len(json.dumps(char)[1:-1])
+    script = char * length
+    stored = packed([{"name": "script", "value": script}])
+    answer(monkeypatch, [{"sys_id": SYS_ID, "values": stored}])
+    async with Client(mcp) as client:
+        result = await client.call_tool("list_records", {"table_name": TABLE})
+    content = result.structured_content
+    assert content["count"] == 1 and "truncated" not in content
+    value = content["records"][0]["values"]
+    if is_decoded:
+        assert value["decoded"][0]["value"] == script
+    else:
+        assert value == stored
 
 
 def test_other_tables_and_fields_are_left_alone() -> None:

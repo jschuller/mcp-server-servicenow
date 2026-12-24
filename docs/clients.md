@@ -125,7 +125,7 @@ codex mcp add servicenow \
   -- uvx mcp-server-servicenow
 ```
 
-Then forward the password from your shell instead of writing it to `~/.codex/config.toml`: add `env_vars = ["SERVICENOW_PASSWORD"]` under `[mcp_servers.servicenow]` ([example](configuration.md#codex-cli-codexconfigtoml)). Codex auto-approves tools annotated `readOnlyHint` and asks before the rest.
+Then forward the password from your shell instead of writing it to `~/.codex/config.toml`: add `env_vars = ["SERVICENOW_PASSWORD"]` under `[mcp_servers.servicenow]` ([example](configuration.md#codex-cli-codexconfigtoml)). Codex asks before an update, a delete or an order; it runs the read tools and the create tools without asking.
 
 ## Antigravity CLI (Gemini)
 
@@ -197,7 +197,7 @@ Checked on 2026-10-11 with 0.8.0 against a ServiceNow Brazil PDI (stdio, read-on
 |---|---|---|---|
 | Claude Code 2.1.296 | 2026-07-28 | 12 tools (`snc_read_only` identity); permission prompt before writes (default mode); plugin adds `/servicenow:<skill>` | read before querying, unprompted |
 | VS Code 1.140 + GitHub Copilot | not recorded | 12 tools in Agent mode; read-only tools run without approval; confirmation before write tools | not read on its own; attach via Add Context › MCP Resources |
-| Codex CLI 0.162.1 | 2025-06-18 | read-only tools run without approval; approval prompt for the rest; `codex exec` refuses them | read before querying, unprompted |
+| Codex CLI 0.162.1 | 2025-06-18 | read and create tools run without approval (checked with `codex exec`, 2026-12-24); approval prompt for updates, deletes and orders, which `codex exec` refuses | read before querying, unprompted |
 | Antigravity CLI 1.1.20 | not recorded | loaded on demand; asks before every MCP call; print mode denies unless allowed | read before querying, unprompted |
 | opencode 1.19.0 | not recorded | runs every MCP tool without asking unless `permission` says `ask` | read before querying, unprompted |
 | pi 1.1.0 | 2025-11-25 | `--exposure direct`; no approval prompts | when asked (pi passes only the first line of `instructions`) |
