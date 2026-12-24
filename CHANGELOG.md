@@ -9,7 +9,8 @@
   and a browser-style `Origin` that is not the server's own with 403, OAuth metadata and
   callback routes included. The host and origin of `--mcp-base-url` (`MCP_BASE_URL`) are
   accepted automatically, so a deployment behind a tunnel or reverse proxy that sets it keeps
-  working for clients that send no `Origin` or that run on the base URL's origin.
+  working for clients that send no `Origin` or that run on the base URL's origin (for a base
+  URL that is an IPv6 address, FastMCP can match the host but not the origin).
   **Breaking for a tunnel or reverse proxy in front of a `127.0.0.1` listener without
   `--mcp-base-url`:** set `--mcp-base-url` to the public URL (static tokens too), or add the public
   name to `FASTMCP_HTTP_ALLOWED_HOSTS` (a JSON list, for example `["mcp.example.com"]`); the

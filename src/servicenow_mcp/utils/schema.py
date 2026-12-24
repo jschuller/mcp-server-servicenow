@@ -476,9 +476,11 @@ def fetch_table_schema(
     remaining = SEARCH_BUDGET if needle else limit
     url = build_url(api_url, "table", "sys_dictionary")
     for table in hierarchy:
-        if remaining <= 0:
-            budget_hit = True
+        if budget_hit:
             break
+        # One row more than the budget tells "exactly full" from "cut". A child
+        # table can redefine columns listed already: those use no budget.
+        page = remaining + 1 + len(seen)
         try:
             response = make_sn_request(
                 "GET",
@@ -487,8 +489,7 @@ def fetch_table_schema(
                 params={
                     "sysparm_query": f"name={table}^internal_type!=collection",
                     "sysparm_fields": DICTIONARY_FIELDS,
-                    # One row more than the budget tells "exactly full" from "cut".
-                    "sysparm_limit": remaining + 1,
+                    "sysparm_limit": page,
                     # internal_type and reference as plain names, not
                     # {"link": "https://<instance>/...", "value": ...}
                     "sysparm_exclude_reference_link": "true",
@@ -510,9 +511,8 @@ def fetch_table_schema(
                 diagnostics=exc.diagnostics,
             ) from exc
         rows = result_rows(parse_json_response(response, url))
-        cut = len(rows) > remaining
-        kept = 0
-        for row in rows[:remaining]:
+        fresh = []
+        for row in rows:
             name = row.get("element")
             # A column a child table redefines (sys_id on every table, an
             # overridden label) is listed once, as the most specific table has it.
@@ -520,19 +520,17 @@ def fetch_table_schema(
             if not isinstance(name, str) or not name or name in seen:
                 continue
             seen.add(name)
+            fresh.append(row)
+        for row in fresh[:remaining]:
             fields.append(
                 _field(row, _reference_value(row.get("name")) or table, table_name)
             )
             if _has_choices(row):
                 choice_names.add(str(row.get("element")))
-            kept += 1
-        if cut:
-            # More rows than the budget: anything further down the hierarchy
-            # (or on this table) did not fit.
-            budget_hit = True
-            remaining = 0
-        else:
-            remaining -= kept
+        # More columns than the budget, or a full page that may hide some:
+        # anything further down the hierarchy (or on this table) did not fit.
+        budget_hit = len(fresh) > remaining or len(rows) >= page
+        remaining -= min(len(fresh), remaining)
 
     notes: List[str] = []
     if walk_refused:

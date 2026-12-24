@@ -4,6 +4,7 @@ from typing import Any, Callable, Dict
 from unittest.mock import Mock, patch
 
 import pytest
+import requests
 
 from servicenow_mcp import cli, server
 from servicenow_mcp.doctor import Doctor, describe_config, run_doctor
@@ -86,6 +87,7 @@ def test_hibernating_instance_fails_reach(monkeypatch, capsys) -> None:
     code, out = _run(monkeypatch, capsys, router(sys_user=_html()))
     assert code == 1
     assert "FAIL reach" in out and "wake the instance" in out
+    assert "https://developer.servicenow.com/dev.do#!/home?wu=true" in out
     assert "identity" not in out
 
 
@@ -267,14 +269,39 @@ class TestCliFlag:
 
 
 def test_a_long_detail_is_cut_at_a_word_and_marked() -> None:
-    from servicenow_mcp.doctor import _first_line
+    from servicenow_mcp.doctor import LINE_MAX, _first_line
 
-    words = " ".join(f"word{i:03d}" for i in range(80))
+    words = " ".join(f"word{i:03d}" for i in range(400))
     line = _first_line(ServiceNowAPIError(words))
-    assert line.endswith(" …") and len(line) <= 302
+    assert line.endswith(" …") and len(line) <= LINE_MAX + 2
     assert line[:-2].split(" ")[-1] in words.split(" ")
     assert _first_line(ServiceNowAPIError("short")) == "short"
     # No space near the end: a plain cut, never a near-empty line.
-    assert _first_line(ServiceNowAPIError("Error: " + "x" * 400)) == (
-        "Error: " + "x" * 293 + " …"
+    assert _first_line(ServiceNowAPIError("Error: " + "x" * 2000)) == (
+        "Error: " + "x" * (LINE_MAX - 7) + " …"
     )
+
+
+def test_a_refusal_is_shown_whole() -> None:
+    """URL, ServiceNow's words and the headers come after a long hint."""
+    from servicenow_mcp.doctor import _first_line
+    from servicenow_mcp.utils.http import api_request, local_error_detail
+
+    answer = requests.Response()
+    answer.status_code = 401
+    answer.headers["Content-Type"] = "application/json"
+    answer.headers["X-Transaction-ID"] = "t123"
+    answer._content = b'{"error": {"message": "User Not Authenticated"}}'
+    config = make_server_config()
+    # --check runs its probes in local_error_detail(), as here.
+    with patch("requests.request", return_value=answer), local_error_detail():
+        with pytest.raises(ServiceNowAPIError) as caught:
+            api_request(
+                "GET",
+                f"{config.api_url}/table/sys_user",
+                auth_manager=server.AuthManager(config.auth, config.instance_url),
+            )
+    line = _first_line(caught.value)
+    assert "/api/now/table/sys_user" in line
+    assert "User Not Authenticated" in line and "t123" in line
+    assert not line.endswith("…")

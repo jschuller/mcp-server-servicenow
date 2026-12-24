@@ -1159,11 +1159,39 @@ async def test_a_body_reaches_no_result_log_record_or_audit_line(
     records = [formatter.format(record) for record in logged.records]
     captured = capfd.readouterr()
     audit_lines = log.read_text()
-    assert len(_warnings(logged)) == len(calls) + 1  # the logs were written
+    # The logs were written: one line a call, one for each of the two lookups of
+    # servicenow://instance, one for the other resource.
+    assert len(_warnings(logged)) == len(calls) + 3
     assert audit_lines.count('"outcome":"error"') == len(calls) + 1
     assert any(record.levelno == logging.DEBUG for record in logged.records)
     for where in (*seen, *records, audit_lines, captured.err, captured.out):
         assert CANARY not in where
+
+
+async def test_a_resource_log_line_holds_no_query_string(
+    served: None, logged: _Records
+) -> None:
+    refusal = response(403, '{"error": {"message": "no"}}', "application/json")
+    with patch(REQUEST, return_value=refusal):
+        async with Client(mcp) as client:
+            with pytest.raises(MCPError):
+                await client.read_resource("servicenow://schema/incident?z=filter-text")
+    (line,) = _warnings(logged)
+    assert line["name"] == "servicenow://schema/incident"
+    assert "filter-text" not in json.dumps(line)
+
+
+async def test_the_instance_resource_logs_what_it_reports(
+    served: None, logged: _Records
+) -> None:
+    """Its text can point to the log, so the log must have the failure."""
+    refusal = response(403, '{"error": {"message": "no"}}', "application/json")
+    with patch(REQUEST, return_value=refusal):
+        async with Client(mcp) as client:
+            await client.read_resource("servicenow://instance")
+    lines = _warnings(logged)
+    assert {line["name"] for line in lines} == {"servicenow://instance"}
+    assert [line["status"] for line in lines] == [403, 403]
 
 
 # --- answers that are not HTTP, over a real socket -----------------------------
