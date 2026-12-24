@@ -492,7 +492,7 @@ SYS_CHOICE_HINT = (
 
 
 def hidden_rows_warning(
-    response: Any, rows: int, offset: int, limit: int
+    response: Any, rows: int, offset: int, limit: int, *, unfiltered: bool = False
 ) -> Optional[str]:
     """The warning for a short page that ServiceNow says is not the end, or None.
 
@@ -500,7 +500,8 @@ def hidden_rows_warning(
     a page shorter than ``limit`` that ends before the total means rows were
     hidden from this identity, not that they don't exist. A full page with
     more to come is ordinary paging and gets no warning. A missing or
-    non-numeric header means no warning.
+    non-numeric header means no warning. ``unfiltered``: a condition of the
+    query may have been ignored, so the total may count more than was asked.
     """
     headers = getattr(response, "headers", None)
     try:
@@ -513,22 +514,43 @@ def hidden_rows_warning(
     # ServiceNow applies row ACLs after the limit: only this window's rows can
     # be known to be hidden; rows past it may still be readable on a later page.
     window = min(limit, total - offset)
-    hidden = window - rows
     text = (
         f"ServiceNow counts {total} records matching this query "
-        f"(X-Total-Count), but only {rows} of the {window} in this page "
-        f"came back: access controls hide {hidden} from this identity."
+        f"(X-Total-Count); of the {window} in this page, access controls hide "
+        f"{window - rows} from this identity."
     )
     later = total - offset - limit
     if later > 0:
+        # The size limit may cut this page later on, and then says where to go on.
         text += (
-            f" {later} more match past this page: read them with "
-            f"offset={offset + limit} before counting."
+            f" {later} more match past this page: before counting, read on from "
+            f"next_offset if the result has one, else offset={offset + limit}."
+        )
+    if unfiltered:
+        return text + " That count may be unfiltered: a condition was ignored."
+    if not rows:
+        text += (
+            " A misspelled field in query= is ignored without an error, and then "
+            "the count is unfiltered."
         )
     return text + (
         f" Say that {total} match and the hidden ones are not visible to this "
         "identity, not that there are none or fewer; aggregate_records without "
         "group_by can count them."
+    )
+
+
+def _partial_answer_warning(data: Any) -> Optional[str]:
+    """ServiceNow can send rows and an error in one 200 answer, for example when
+    it stopped a slow query: the page is short for that reason."""
+    error = data.get("error") if isinstance(data, dict) else None
+    if not error:
+        return None
+    message = error.get("message") if isinstance(error, dict) else None
+    return (
+        "ServiceNow reported an error with these rows"
+        + (f": {message}" if isinstance(message, str) and message else "")
+        + ". Records may be missing: narrow the query and read again."
     )
 
 
@@ -599,10 +621,16 @@ def list_records(
         raise
     data = parse_json_response(response, url)
     result = result_rows(data)
+    field_warning = list_warning(table_name, fields, query_names, unknown, result)
+    # Every sentence of list_warning about query= speaks of its conditions.
+    unfiltered = "condition" in (field_warning or "")
     warnings = [
-        list_warning(table_name, fields, query_names, unknown, result),
+        field_warning,
         history_warning(table_name, result, offset, config),
-        hidden_rows_warning(response, len(result), offset, limit),
+        _partial_answer_warning(data)
+        or hidden_rows_warning(
+            response, len(result), offset, limit, unfiltered=unfiltered
+        ),
     ]
     drop_added_fields(result, added)
     payload: RecordList = {"count": len(result), "records": result}

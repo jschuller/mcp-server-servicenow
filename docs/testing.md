@@ -58,6 +58,7 @@ The same empty answer means three different things, and the server says which on
 | Cause | Example | What the server adds |
 |---|---|---|
 | **Hidden**: an ACL hides the rows | `sys_journal_field` for an identity without `admin` or `audit_viewer` | a `warning` that the entries are not assessable, not empty, and how to read the record's own journal fields |
+| **Hidden**, any other table | `incident` for an identity without `itil` | for `list_records`: a `warning` with ServiceNow's own count and how many of this page's rows are hidden (`list_ci` has no such warning) |
 | **Empty**: there are no such rows | `sys_audit` for a record created without auditing, read by an identity with `admin` or `audit_viewer` | nothing (without those roles: the hedged `warning`) |
 | **Nonexistent**: the record or field isn't there | a dangling reference; a field the table doesn't have | for a field: a `warning` that the condition was ignored |
 
