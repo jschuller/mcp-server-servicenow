@@ -93,6 +93,12 @@ def test_a_value_stored_as_false_is_not_shown_as_empty() -> None:
     ]
 
 
+def test_a_value_installed_from_xml_keeps_its_line_breaks_and_is_decoded() -> None:
+    text = packed(INPUTS)
+    lines = "\n      ".join(["", text[:76], text[76:], ""])
+    assert decoded_field(lines) == {"decoded": READABLE, "note": NOTE}
+
+
 def nested(depth: int) -> bytes:
     return b"[" * depth + b"]" * depth
 

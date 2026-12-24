@@ -77,8 +77,10 @@ def _compact(value: Any, depth: int = 0) -> Any:
 
 def _decode(text: Any) -> Any:
     """The compact inputs in one stored value, or None when it isn't one."""
-    if not isinstance(text, str) or not text.startswith(_GZIP_BASE64):
+    if not isinstance(text, str) or not text.lstrip().startswith(_GZIP_BASE64):
         return None
+    # Flows installed from XML keep its line breaks and indentation.
+    text = "".join(text.split())
     try:
         stream = zlib.decompressobj(wbits=31)  # 31: a gzip header and checksum
         raw = stream.decompress(base64.b64decode(text, validate=True), _MAX_DECODED)
