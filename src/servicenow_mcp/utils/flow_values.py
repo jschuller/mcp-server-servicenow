@@ -66,8 +66,9 @@ def _compact(value: Any, depth: int = 0) -> Any:
         if key in _LEFT_OUT:
             continue
         small = _compact(item, depth + 1)
-        # An input without a "value" is one that was left empty.
-        if not _is_empty(small):
+        # An input without a "value" is one that was left empty, so a stored
+        # false is kept there; elsewhere false is a flag that is off.
+        if not _is_empty(small) or (key == "value" and small is False):
             kept[key] = small
     if kept.get("displayValue") == kept.get("value"):
         kept.pop("displayValue", None)

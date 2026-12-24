@@ -86,6 +86,13 @@ def test_a_script_and_a_zero_are_kept() -> None:
     ]
 
 
+def test_a_value_stored_as_false_is_not_shown_as_empty() -> None:
+    stored = [{"name": "active", "value": False, "mandatory": False}]
+    assert decoded_field(packed(stored))["decoded"] == [
+        {"name": "active", "value": False}
+    ]
+
+
 def nested(depth: int) -> bytes:
     return b"[" * depth + b"]" * depth
 
