@@ -432,6 +432,38 @@
       }
     },
     {
+      "name": "get_catalog_item",
+      "title": "Get Catalog Item",
+      "description": "Get a Service Catalog item with the questions (variables) an order answers.\n\nEach variable has the name order_catalog_item takes, its label and type,\nand, where they apply, mandatory, default and choices. Read this before\nordering an item that has options.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "sys_id": {
+            "description": "sys_id of the catalog item: list_records on sc_cat_item with query='active=true^nameLIKE<name>' finds it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sys_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "fastmcp": {
+          "tags": [
+            "catalog",
+            "read"
+          ]
+        }
+      }
+    },
+    {
       "name": "get_ci",
       "title": "Get Ci",
       "description": "Get a single CMDB configuration item by sys_id",
@@ -1264,6 +1296,69 @@
           "tags": [
             "read",
             "updateset"
+          ]
+        }
+      }
+    },
+    {
+      "name": "order_catalog_item",
+      "title": "Order Catalog Item",
+      "description": "Order a Service Catalog item, like Order Now in the catalog.\n\nPlaces a real order: one call is one request, and it starts the item's\napprovals and fulfilment. Use this, never create_record on sc_request or\nsc_req_item, which starts none of that. Nothing is ordered when an answer\nis missing, unknown or not one of the choices: the error says which.\nReturns the request's number and link.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "sys_id": {
+            "description": "sys_id of the catalog item: list_records on sc_cat_item with query='active=true^nameLIKE<name>' finds it",
+            "type": "string"
+          },
+          "quantity": {
+            "default": 1,
+            "description": "How many to order",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "variables": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Answers by variable name, choices by value, both from get_catalog_item. A checkbox takes 'true' or 'false'"
+          },
+          "requested_for": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "sys_id of the user the order is for (default: the caller)"
+          }
+        },
+        "required": [
+          "sys_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "fastmcp": {
+          "tags": [
+            "catalog",
+            "write"
           ]
         }
       }

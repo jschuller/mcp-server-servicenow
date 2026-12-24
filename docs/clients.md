@@ -1,6 +1,6 @@
 # Client setup
 
-Every snippet below assumes the [start-here](../README.md#2-create-an-integration-user) identity: user `mcp.integration` (*Web service access only*, roles `itil` + `snc_read_only`). Because it holds `snc_read_only`, the server lists only the 13 read-only tools; with a user that can write, all 20 appear and your client decides when to ask. Add `--read-only` for a writable identity on a client without approval prompts (opencode, pi) or on a shared HTTP server. You need [uv](https://docs.astral.sh/uv/getting-started/installation/) (`uvx` runs the server without installing it): `curl -LsSf https://astral.sh/uv/install.sh | sh` on macOS/Linux, `winget install astral-sh.uv` on Windows.
+Every snippet below assumes the [start-here](../README.md#2-create-an-integration-user) identity: user `mcp.integration` (*Web service access only*, roles `itil` + `snc_read_only`). Because it holds `snc_read_only`, the server lists only the 14 read-only tools; with a user that can write, all 22 appear and your client decides when to ask. Add `--read-only` for a writable identity on a client without approval prompts (opencode, pi) or on a shared HTTP server. You need [uv](https://docs.astral.sh/uv/getting-started/installation/) (`uvx` runs the server without installing it): `curl -LsSf https://astral.sh/uv/install.sh | sh` on macOS/Linux, `winget install astral-sh.uv` on Windows.
 
 Basic auth is the default (`SERVICENOW_AUTH_TYPE=basic`). OAuth, API keys, multiple instances and a launcher that reads secrets from your OS store: [configuration.md](configuration.md).
 
@@ -92,7 +92,7 @@ Add to `.vscode/mcp.json` in your workspace, or run **MCP: Open User Configurati
 }
 ```
 
-Click **Start** above the server in `mcp.json` (or run **MCP: List Servers**), then use Copilot Chat in **Agent** mode; the 13 read-only tools appear in the tools picker. Tools annotated `readOnlyHint` run without a prompt; write tools get a **Run …** confirmation, which you can allow for the session, the workspace or always. Copilot does not read the skills on its own: attach one with **Add Context › MCP Resources** (for example `skill://servicenow-cmdb/SKILL.md`) when you want the guided workflow.
+Click **Start** above the server in `mcp.json` (or run **MCP: List Servers**), then use Copilot Chat in **Agent** mode; the 14 read-only tools appear in the tools picker. Tools annotated `readOnlyHint` run without a prompt; write tools get a **Run …** confirmation, which you can allow for the session, the workspace or always. Copilot does not read the skills on its own: attach one with **Add Context › MCP Resources** (for example `skill://servicenow-cmdb/SKILL.md`) when you want the guided workflow.
 
 ## Cursor
 

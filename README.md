@@ -139,7 +139,7 @@ Codex, opencode, Antigravity, Cursor, pi, the Claude Code plugin and keeping the
 
 ### 4. Check it works
 
-Ask: *"List the 5 most recent incidents."* The start-here user holds `snc_read_only`, so the server lists only the 13 read-only tools. Give the user write roles (and remove `snc_read_only`) and the 7 write tools appear; your client asks before each write.
+Ask: *"List the 5 most recent incidents."* The start-here user holds `snc_read_only`, so the server lists only the 14 read-only tools. Give the user write roles (and remove `snc_read_only`) and the 8 write tools appear; your client asks before each write.
 
 No answer? Run the same configuration with `--check`. It makes read-only requests, prints one line per check (instance reachable, identity, roles, table read, schema, aggregates) and never prints a secret:
 
@@ -162,12 +162,13 @@ Everything else: run `--check` ([above](#4-check-it-works)), then [TROUBLESHOOTI
 
 ## Tools
 
-20 tools, 5 resources and 4 skills. Full reference: [tools, resources and skills](https://github.com/jschuller/mcp-server-servicenow/blob/main/docs/tools.md).
+22 tools, 5 resources and 4 skills. Full reference: [tools, resources and skills](https://github.com/jschuller/mcp-server-servicenow/blob/main/docs/tools.md).
 
 | Group | Tools |
 |---|---|
 | Table API | `list_records` `get_record` `create_record` `update_record` `delete_record` `aggregate_records` |
 | CMDB | `list_ci` `get_ci` `create_ci` `update_ci` `get_ci_relationships` |
+| Service Catalog | `get_catalog_item` `order_catalog_item` |
 | System | `get_table_schema` `get_current_user` `get_system_properties` `find_references` |
 | Update sets | `list_update_sets` `get_update_set` `create_update_set` `set_current_update_set` `list_update_set_changes` |
 
@@ -204,7 +205,7 @@ Per-tool detail: [roles per tool](https://github.com/jschuller/mcp-server-servic
 
 ## Safety and governance
 
-- **Read-only mode** — `--read-only` hides the 7 write tools and refuses any non-GET request.
+- **Read-only mode** — `--read-only` hides the 8 write tools and refuses any non-GET request.
 - **Read-only identities see read-only tools** — when the user holds `snc_read_only` the write tools are hidden without a flag. A convenience, not a control: ServiceNow refuses those writes anyway.
 - **Table scope lives in ServiceNow** — ACLs and REST API access policies on the integration user decide which tables and fields it can read, dot-walks included.
 - **Audit log** — one JSON line per tool call or resource read: who, which table, outcome; written fields by name only, never their values, and secret-like values in queries masked.

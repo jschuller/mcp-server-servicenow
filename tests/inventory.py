@@ -14,6 +14,8 @@ READ_TOOLS = frozenset(
         "list_ci",
         "get_ci",
         "get_ci_relationships",
+        # Service Catalog
+        "get_catalog_item",
         # System
         "get_system_properties",
         "get_current_user",
@@ -32,6 +34,7 @@ WRITE_TOOLS = frozenset(
         "update_record",
         "delete_record",
         "create_ci",
+        "order_catalog_item",
         "update_ci",
         "create_update_set",
         "set_current_update_set",

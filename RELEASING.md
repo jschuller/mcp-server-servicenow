@@ -152,7 +152,7 @@ the release (see Failure modes).
      a skill is readable via `read_mcp_resource`, a write tool is refused by
      `codex exec`; in the TUI a write tool shows Codex's approval prompt.
    - pi (1.0+): `pi mcp add … --exposure direct -- uv run --directory . mcp-server-servicenow`,
-     `pi mcp list` must report 13/20 tools and 19 resources.
+     `pi mcp list` must report 14/22 tools and 19 resources.
    - Behaviour evals (Claude Code only, mocked tools, no instance):
      `command claude plugin eval . --trust-plugin --runs 1 --ablation none --model sonnet --no-publish --max-cost-usd 5`.
      Runs draw on the signed-in plan's usage. Hitting a usage limit mid-suite scores

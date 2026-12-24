@@ -102,6 +102,12 @@
   query over 4,000 characters is logged as `<query of N characters, not logged>`.
 
 ### Added
+- **`get_catalog_item` and `order_catalog_item`: place a Service Catalog order.** An order goes
+  through the Service Catalog API's Order Now, so it gets its price and starts its approvals and
+  fulfilment. Before, a model could only create `sc_request` and `sc_req_item` rows, which look
+  like an order and start nothing. Answers are checked against the item first: a wrong one orders
+  nothing and the error lists the valid names and choices. `--read-only` hides
+  `order_catalog_item` like the other write tools.
 - **A write says which fields were not saved.** `create_record`, `update_record`, `create_ci` and
   `update_ci` return a `warning` naming fields you sent that the saved record doesn't carry.
 - **The skills are discoverable through the MCP skills extension (SEP-2640).** On a 2026-07-28

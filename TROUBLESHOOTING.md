@@ -59,7 +59,7 @@ The error message includes ServiceNow's own error message and detail, which typi
 - **Least-privilege identities** — see [roles per tool](docs/tools.md#roles): `get_table_schema` and `servicenow://schema/*` need `personalize_dictionary` (the 403 says so); update-set tools need `admin`; deleting incidents needs `itil_admin`; `snc_read_only` refuses every write. `get_system_properties` without `admin` returns an empty list rather than a 403
 
 ## `Unknown tool: 'update_record'` (or any write tool)
-The server is running with `--read-only` / `SERVICENOW_READ_ONLY=true`: the 7 write tools are hidden from `tools/list`, and a cached client that still calls one gets this error. Restart without the flag to write.
+The server is running with `--read-only` / `SERVICENOW_READ_ONLY=true`: the 8 write tools are hidden from `tools/list`, and a cached client that still calls one gets this error. Restart without the flag to write.
 
 `identity has snc_read_only; write tools are hidden` means the ServiceNow user holds `snc_read_only`, which blocks every write regardless of its other roles, so the server hides the write tools too. To write, use an identity without `snc_read_only` (see [roles](docs/tools.md#roles)).
 
