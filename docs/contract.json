@@ -1378,7 +1378,7 @@
               }
             ],
             "default": null,
-            "description": "Answers by variable name, choices by value, both from get_catalog_item. A checkbox takes 'true' or 'false'"
+            "description": "Answers by variable name, choices by value, both from get_catalog_item. A checkbox takes 'true' or 'false', a reference question a sys_id"
           },
           "requested_for": {
             "anyOf": [

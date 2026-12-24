@@ -90,16 +90,16 @@ the release (see Failure modes).
    <secret-launcher> SERVICENOW_API_KEY=<store item> -- env \
      SERVICENOW_INSTANCE_URL=https://<pdi>.service-now.com \
      SERVICENOW_AUTH_TYPE=api_key \
-     sh -c 'uv run pytest tests/integration/ -v -rs && uv run python scripts/stdio_smoke.py --profile readonly --expect-tools 13 && uv run mcp-server-servicenow --check'
+     sh -c 'uv run pytest tests/integration/ -v -rs && uv run python scripts/stdio_smoke.py --profile readonly --expect-tools 14 && uv run mcp-server-servicenow --check'
    ```
 
-   The `itil` + `snc_read_only` key must list 13 tools with no flag, and
+   The `itil` + `snc_read_only` key must list 14 tools with no flag, and
    `--check` must exit 0 (record, schema and aggregate show as limits under
    an API key). Then run the smoke for the other three identity tiers in
    [docs/testing.md](docs/testing.md), each with its `--expect-tools` count:
-   `--profile readonly` for the `snc_read_only` client-credentials tier (20)
-   and the `admin` + `snc_read_only` tier (13), and `--profile write
-   --expect-tools 20` for the `admin` writer, which must leave no scratch
+   `--profile readonly` for the `snc_read_only` client-credentials tier (22)
+   and the `admin` + `snc_read_only` tier (14), and `--profile write
+   --expect-tools 22` for the `admin` writer, which must leave no scratch
    incident behind. For the OAuth tiers set `SERVICENOW_AUTH_TYPE=oauth`,
    `SERVICENOW_CLIENT_ID`, the secret from the store, and
    `SERVICENOW_USERNAME=` and `SERVICENOW_PASSWORD=` blank so a local `.env`
@@ -118,7 +118,7 @@ the release (see Failure modes).
 3. **Real-client check** (the unit suite drives an in-memory client; these
    surfaces behave differently):
    - Claude Code: `claude mcp add servicenow-dev -- uv run --directory . mcp-server-servicenow …`
-     with the start-here identity and no flag must list 13 tools; with a
+     with the start-here identity and no flag must list 14 tools; with a
      writable identity, update a scratch incident — Claude Code's permission
      prompt must appear before the write tool runs.
    - Claude Desktop: point `claude_desktop_config.json` at the local build;

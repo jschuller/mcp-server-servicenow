@@ -61,7 +61,7 @@ SAFE_JS_RE = re.compile(
 CLASS_TOOLS = frozenset({"list_ci", "get_ci", "create_ci", "update_ci"})
 FIXED_TABLES: Dict[str, str] = {
     "get_catalog_item": "sc_cat_item",
-    "order_catalog_item": "sc_request",
+    "order_catalog_item": "sc_cat_item",
     "get_ci_relationships": "cmdb_rel_ci",
     "get_current_user": "sys_user",
     "get_system_properties": "sys_properties",

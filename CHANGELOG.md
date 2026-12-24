@@ -106,10 +106,14 @@
   through the Service Catalog API's Order Now, so it gets its price and starts its approvals and
   fulfilment. Before, a model could only create `sc_request` and `sc_req_item` rows, which look
   like an order and start nothing. Answers are checked against the item first: a wrong one orders
-  nothing and the error lists the valid names and choices. `--read-only` hides
+  nothing and the error lists the valid names and choices (at most 25 of each; that text is also
+  in the log and audit lines, and never holds the answer given). When ServiceNow's reply is missing
+  or unclear, the error says the order may exist and how to look before ordering again. `--read-only` hides
   `order_catalog_item` like the other write tools.
-- **A write says which fields were not saved.** `create_record`, `update_record`, `create_ci` and
-  `update_ci` return a `warning` naming fields you sent that the saved record doesn't carry.
+- **A write names fields missing from the saved record.** `create_record`, `update_record`,
+  `create_ci` and `update_ci` return a `warning` naming fields you sent that the saved record
+  doesn't carry: the table has no such field, or this identity can't read it. A field that came
+  back with its old value gets no warning.
 - **The skills are discoverable through the MCP skills extension (SEP-2640).** On a 2026-07-28
   connection the server declares `io.modelcontextprotocol/skills` and answers `skills/list` and
   `skills/get`: each of the four skills with its frontmatter as written (`name`, `description`,

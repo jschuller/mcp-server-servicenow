@@ -14,7 +14,7 @@ What a tool can do depends on the ServiceNow identity behind it, so one identity
 
 | Tier | Roles | Auth | Tools listed, no flag | Expected refusals |
 |---|---|---|---|---|
-| Read-only, API key | `itil`, `snc_read_only` | API key, with a REST API access policy for Table API GET only | 14 | 401 on the Aggregate API (`aggregate_records`) and on single-record GET (`get_record`, `get_ci`); the 401 names the `list_records` call that still works. 403 on `get_table_schema` (needs `personalize_dictionary`) and on each `find_references` source |
+| Read-only, API key | `itil`, `snc_read_only` | API key, with a REST API access policy for Table API GET only | 14 | 401 on the Aggregate API (`aggregate_records`) and on single-record GET (`get_record`, `get_ci`), and presumably on the Service Catalog API (`get_catalog_item`; not tested); the 401 names the `list_records` call that still works. 403 on `get_table_schema` (needs `personalize_dictionary`) and on each `find_references` source |
 | Read-only, client credentials | `snc_read_only` only | OAuth client credentials | **22** | 403 on `cmdb_ci` and the aggregates; 404 for records an ACL hides. It cannot read its own role rows, so hiding the write tools fails open (by design: ServiceNow still refuses every write) |
 | Admin, read-only | `admin`, `snc_read_only` | OAuth client credentials | 14 | none for reads; every write refused |
 | Admin, writer | `admin` | OAuth client credentials | 22 | none; the write smoke creates and deletes a scratch incident and an empty update set |
@@ -58,6 +58,7 @@ The same empty answer means three different things, and the server says which on
 | Cause | Example | What the server adds |
 |---|---|---|
 | **Hidden**: an ACL hides the rows | `sys_journal_field` for an identity without `admin` or `audit_viewer` | a `warning` that the entries are not assessable, not empty, and how to read the record's own journal fields |
+| **Hidden**, any other table | `incident` for an identity without `itil` | for `list_records`: a `warning` with ServiceNow's own count and how many of this page's rows are hidden (`list_ci` has no such warning) |
 | **Empty**: there are no such rows | `sys_audit` for a record created without auditing, read by an identity with `admin` or `audit_viewer` | nothing (without those roles: the hedged `warning`) |
 | **Nonexistent**: the record or field isn't there | a dangling reference; a field the table doesn't have | for a field: a `warning` that the condition was ignored |
 

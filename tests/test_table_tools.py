@@ -822,6 +822,16 @@ def test_other_refused_tables_get_no_choice_hint(
     assert "personalize_choices" not in _refused_list(monkeypatch, "incident")
 
 
+def _acl_response(rows: list, total: object) -> Mock:
+    response = Mock()
+    response.text = '{"result": []}'
+    response.headers = {"Content-Type": "application/json"}
+    if total is not None:
+        response.headers["X-Total-Count"] = total
+    response.json.return_value = {"result": rows}
+    return response
+
+
 def _list_with_total(
     monkeypatch: pytest.MonkeyPatch,
     rows: list,
@@ -831,12 +841,7 @@ def _list_with_total(
     offset: int = 0,
 ) -> dict:
     """list_records on incident with an X-Total-Count header of ``total`` (None: absent)."""
-    response = Mock()
-    response.text = '{"result": []}'
-    response.headers = {"Content-Type": "application/json"}
-    if total is not None:
-        response.headers["X-Total-Count"] = total
-    response.json.return_value = {"result": rows}
+    response = _acl_response(rows, total)
     monkeypatch.setattr(
         table_tools,
         "get_config",
@@ -912,15 +917,44 @@ def test_list_records_counts_hidden_rows_in_this_page_only(
     # hidden; the other 20 are on later pages and may be readable.
     rows = [{"number": f"INC{i}"} for i in range(3)]
     result = _list_with_total(monkeypatch, rows, "40", limit=20, offset=0)
-    assert "only 3 of the 20 in this page" in result["warning"]
+    assert "of the 20 in this page" in result["warning"]
     assert "hide 17 from this identity" in result["warning"]
     assert "20 more match past this page" in result["warning"]
-    assert "offset=20" in result["warning"]
+    assert "next_offset if the result has one, else offset=20" in result["warning"]
 
 
 def test_list_records_a_last_short_window_has_no_later_rows(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     result = _list_with_total(monkeypatch, [], "25", limit=20, offset=20)
-    assert "only 0 of the 5 in this page" in result["warning"]
+    assert "of the 5 in this page" in result["warning"]
     assert "past this page" not in result["warning"]
+
+
+def test_hidden_rows_are_not_called_matches_when_the_filter_was_ignored(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The row carries no ``priority``: ServiceNow ignored that condition.
+    rows = [{"number": "INC1", "active": "true"}]
+    result = _list_with_total(monkeypatch, rows, "40")
+    assert "may be unfiltered: a condition was ignored" in result["warning"]
+    assert "Say that 40 match" not in result["warning"]
+
+
+def test_an_empty_page_says_the_count_may_be_unfiltered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result = _list_with_total(monkeypatch, [], "17")
+    assert "misspelled field in query= is ignored" in result["warning"]
+
+
+def test_an_error_beside_the_rows_is_reported_not_blamed_on_acls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _list_with_total(monkeypatch, [], None)  # sets the config
+    response = _acl_response([], "17")
+    response.json.return_value["error"] = {"message": "Transaction cancelled"}
+    monkeypatch.setattr(table_tools, "make_sn_request", Mock(return_value=response))
+    result = table_tools.list_records(table_name="incident", query="active=true")
+    assert "Transaction cancelled" in result["warning"]
+    assert "access controls" not in result["warning"]

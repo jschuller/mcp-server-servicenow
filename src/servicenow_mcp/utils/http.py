@@ -15,6 +15,9 @@ and any other body is described by its content type, its length and whether
 it parsed. A query string is never shown: it can carry filter values. And the
 text of a requests, urllib3 or http.client exception is never used: it can
 quote either of those, or a header this server sent (``utils/causes.py``).
+One exception to the first: when ``order_catalog_item`` refuses an answer, its
+error names the item's own questions and choices, a few of them, never the
+answer given.
 
 That is a statement about this server's own text. The libraries below it log
 on their own: the CLI keeps them quiet at the default level, and ``--debug``
@@ -23,6 +26,7 @@ lets them print request lines with their query strings.
 A successful result is not error text: ``list_records`` and ``aggregate_records``
 return ``list_url``, the link to the same rows in the instance's list view, and
 it carries the host and the query on purpose, on every transport.
+``order_catalog_item`` returns ``request_url``, which carries the host too.
 """
 
 import logging

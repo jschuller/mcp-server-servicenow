@@ -277,3 +277,42 @@ def test_a_field_missing_from_the_saved_record_is_named(
     assert lost["warning"].startswith("Not in the saved record: problem.")
     assert "secret text" not in lost["warning"]
     assert "warning" not in getattr(module, tool)(data={"name": "a"}, **call)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [{}, {"cart_id": "a" * 32}, [{"request_number": "REQ1"}], None, "HTML", ""],
+)
+def test_an_accepted_order_with_an_unclear_answer_may_exist(
+    sent: Mock, answer: Any
+) -> None:
+    def reply(method: str, *_: Any, **__: Any) -> Mock:
+        if method == "GET":
+            return _response(TABLET)
+        response = _response(answer)
+        if isinstance(answer, str):
+            response.text = answer
+            response.status_code = 200
+            response.headers = {"Content-Type": "text/html"}
+        return response
+
+    sent.side_effect = reply
+    with pytest.raises(ServiceNowAPIError, match="may have been placed"):
+        catalog_tools.order_catalog_item(sys_id=ITEM, variables={"reason": "x"})
+
+
+def test_requested_for_must_be_a_sys_id(sent: Mock) -> None:
+    with pytest.raises(ServiceNowAPIError, match="sys_id, not a name") as caught:
+        catalog_tools.order_catalog_item(sys_id=ITEM, requested_for="abel_tuter")
+    assert "abel_tuter" not in str(caught.value)
+    assert not sent.called
+
+
+def test_a_long_list_of_choices_is_cut(sent: Mock) -> None:
+    choices = [{"value": f"v{i}", "label": f"Choice {i}"} for i in range(5000)]
+    question = {"name": "site", "label": "Site", "friendly_type": "select_box"}
+    item = {**TABLET, "variables": [{**question, "choices": choices}]}
+    sent.side_effect = lambda *_, **__: _response(item)
+    with pytest.raises(ServiceNowAPIError, match="4975 more") as caught:
+        catalog_tools.order_catalog_item(sys_id=ITEM, variables={"site": "x"})
+    assert len(str(caught.value)) < 1500

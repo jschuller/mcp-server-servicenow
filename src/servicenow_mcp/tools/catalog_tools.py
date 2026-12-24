@@ -7,6 +7,7 @@ none of that: they only look like an order.
 """
 
 import logging
+import re
 from typing import Annotated, Any, Dict, List, Optional
 
 from pydantic import Field
@@ -49,8 +50,12 @@ _ORDERABLE = "catalog_item"
 _REQUESTED_FOR = "requested_for"
 _MAYBE_ORDERED = (
     "the order may have been placed. Before ordering again, look for it: "
-    'list_records on sc_request with order_by="-sys_created_on" and limit=5.'
+    'list_records on sc_request with query="opened_by=<sys_id from '
+    'get_current_user>" and order_by="-sys_created_on".'
 )
+_SYS_ID = re.compile(r"[0-9a-f]{32}", re.IGNORECASE)
+# Names or choices one error lists: some items have thousands of choices.
+_LISTED = 25
 
 
 def _item_url(api_url: str, sys_id: str, *action: str) -> str:
@@ -110,6 +115,14 @@ def _read_item(sys_id: str) -> Dict[str, Any]:
     return item
 
 
+def _listed(texts: List[str]) -> str:
+    """The first ``_LISTED`` texts, and where to read the rest."""
+    more = len(texts) - _LISTED
+    return ", ".join(texts[:_LISTED]) + (
+        f" and {more} more (get_catalog_item lists them)" if more > 0 else ""
+    )
+
+
 def _problems(asked: List[Dict[str, Any]], given: Dict[str, Any]) -> List[str]:
     """What is wrong with the answers, each with what would be right.
 
@@ -124,10 +137,7 @@ def _problems(asked: List[Dict[str, Any]], given: Dict[str, Any]) -> List[str]:
         problems.append(
             f"{unknown} name(s) in variables are not questions of this item, which "
             "takes: "
-            + (
-                ", ".join(f"{v['name']} ({v['label']})" for v in asked)
-                or "no variables"
-            )
+            + (_listed([f"{v['name']} ({v['label']})" for v in asked]) or "none")
         )
     for var in asked:
         name, choices = var["name"], var.get("choices")
@@ -140,7 +150,7 @@ def _problems(asked: List[Dict[str, Any]], given: Dict[str, Any]) -> List[str]:
             if str(value) not in {str(choice["value"]) for choice in choices}:
                 problems.append(
                     f"{name} takes one of these values: "
-                    + ", ".join(f"{c['value']} ({c['label']})" for c in choices)
+                    + _listed([f"{c['value']} ({c['label']})" for c in choices])
                 )
     return problems
 
@@ -177,6 +187,16 @@ def _filled(asked: List[Dict[str, Any]], answers: Dict[str, Any]) -> Dict[str, A
     return {**defaults, **answers}
 
 
+def _maybe_ordered(exc: ServiceNowAPIError) -> ServiceNowAPIError:
+    """``exc`` with the advice that keeps a retry from ordering twice."""
+    return ServiceNowAPIError(
+        f"{exc} | Hint: {_MAYBE_ORDERED}",
+        status=exc.status,
+        details={**exc.details, "hint": _MAYBE_ORDERED},
+        diagnostics=exc.diagnostics,
+    )
+
+
 ItemId = Annotated[
     str,
     Field(
@@ -208,7 +228,8 @@ def order_catalog_item(
         Field(
             description=(
                 "Answers by variable name, choices by value, both from "
-                "get_catalog_item. A checkbox takes 'true' or 'false'"
+                "get_catalog_item. A checkbox takes 'true' or 'false', a "
+                "reference question a sys_id"
             )
         ),
     ] = None,
@@ -226,6 +247,11 @@ def order_catalog_item(
     Returns the request's number and link.
     """
     config = get_config()
+    if requested_for and not _SYS_ID.fullmatch(requested_for):
+        raise ServiceNowAPIError(
+            "Nothing was ordered: requested_for takes the user's sys_id, not a "
+            "name. list_records on sys_user finds it."
+        )
     item = _read_item(sys_id)
     kind = item.get("type")
     if kind and kind != _ORDERABLE:
@@ -255,20 +281,25 @@ def order_catalog_item(
         unanswered = exc.details.get("kind") in ("timeout", "connection", "request")
         if not unanswered and (exc.status or 0) < 500:
             raise  # refused, or never sent
-        raise ServiceNowAPIError(
-            f"{exc} | Hint: {_MAYBE_ORDERED}",
-            status=exc.status,
-            details={**exc.details, "hint": _MAYBE_ORDERED},
-            diagnostics=exc.diagnostics,
-        ) from exc
-    order = record_result(parse_json_response(response, url))
+        raise _maybe_ordered(exc) from exc
+    # From here on ServiceNow accepted the call, whatever its answer looks like.
+    try:
+        order = record_result(parse_json_response(response, url))
+    except ServiceNowAPIError as exc:
+        raise _maybe_ordered(exc) from exc
+    number = order.get("request_number") or order.get("number")
     request_id = order.get("request_id") or order.get("sys_id")
-    result = {
-        "request_number": order.get("request_number") or order.get("number"),
+    if not number or not request_id:
+        raise _maybe_ordered(
+            ServiceNowAPIError(
+                "ServiceNow accepted the order but named no request. The item may "
+                "be waiting in the cart instead."
+            )
+        )
+    return {
+        "request_number": number,
         "request_sys_id": request_id,
         "item": item.get("name"),
         "quantity": quantity,
+        "request_url": record_url(config.api_url, "sc_request", request_id),
     }
-    if request_id:
-        result["request_url"] = record_url(config.api_url, "sc_request", request_id)
-    return result
