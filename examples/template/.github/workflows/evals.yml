@@ -12,7 +12,7 @@ on:
         default: "0.8"
       model:
         description: Model under test (pin it so results compare over time)
-        default: claude-sonnet-5-5
+        default: claude-sonnet-5-6
       judge-model:
         description: Model that judges llm graders
         default: claude-haiku-5-5
@@ -34,7 +34,7 @@ jobs:
       # Pin both. Bump SERVER_VERSION together with validate-skills.yml's server-version
       # and plugin.json; the Action's SHA pin moves only when the Action changes.
       SERVER_VERSION: "0.9.3"
-      CLAUDE_CODE_VERSION: "2.1.296"
+      CLAUDE_CODE_VERSION: "2.1.354"
     # One of two repository secrets: an Anthropic API key (billed per call), or a token
     # from `claude setup-token` (counts against that Claude subscription). Only the steps
     # that call Claude get it, not the installs.

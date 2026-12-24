@@ -72,6 +72,9 @@
   evals with a 5 USD ceiling. `.gitignore` now tracks this one skill under `.claude/skills/`.
 
 ### Changed
+- **The plugin template's evals workflow tests Claude Sonnet 5.6** (was 5.5) and pins Claude Code
+  2.1.354, the first version with that model. The judge stays on Haiku 5.5.
+  Results from the two models don't compare; pass `model: claude-sonnet-5-5` to rerun an old one.
 - **Breaking: `get_table_schema` and `servicenow://schema/{table_name}` return compact fields.** Each field
   has `name`, `label` and `type`. `reference` appears only on reference fields, `mandatory: true`
   only on mandatory fields, and `defined_in` only on fields inherited from a parent table.
