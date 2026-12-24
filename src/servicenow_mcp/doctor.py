@@ -189,7 +189,7 @@ class Doctor:
             self.add(OK, "writes", "snc_read_only: write tools hidden")
         else:
             self.add(
-                INFO, "writes", "write tools listed; your client asks before writes"
+                INFO, "writes", "write tools listed; your client decides which it asks about"
             )
 
     def check_table_read(self) -> bool:

@@ -55,7 +55,7 @@ ServiceNow's ACLs decide what the user can do; the server adds nothing on top. B
 | You want | Roles | Run with |
 |---|---|---|
 | Read ITSM and CMDB data (the [start-here](../README.md#2-create-an-integration-user) user) | `itil` + `snc_read_only` | no flag: write tools are hidden for `snc_read_only` |
-| …and create or update incidents and CIs | `itil` (no `snc_read_only`) | no flag; the client asks before writes (`--read-only` on clients that don't ask) |
+| …and create or update incidents and CIs | `itil` (no `snc_read_only`) | no flag; the client decides what it asks about: Codex creates records without asking (`--read-only` where it must not write) |
 | …and delete incidents, problems, changes | add `itil_admin` | |
 | Table schemas (`get_table_schema`, `servicenow://schema/*`) | add `personalize_dictionary` | |
 | Choice values (`get_table_schema` with `search=`, `sys_choice`) | add `personalize_choices` | it is in neither `itil`, `snc_read_only` nor `personalize_dictionary`; without it, `get_table_schema` takes the choices from the form's UI metadata (an undocumented endpoint) |

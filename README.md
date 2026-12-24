@@ -139,7 +139,7 @@ Codex, opencode, Antigravity, Cursor, pi, the Claude Code plugin and keeping the
 
 ### 4. Check it works
 
-Ask: *"List the 5 most recent incidents."* The start-here user holds `snc_read_only`, so the server lists only the 14 read-only tools. Give the user write roles (and remove `snc_read_only`) and the 8 write tools appear; your client asks before each write.
+Ask: *"List the 5 most recent incidents."* The start-here user holds `snc_read_only`, so the server lists only the 14 read-only tools. Give the user write roles (and remove `snc_read_only`) and the 8 write tools appear; your client decides which of them it asks about ([who approves writes](#safety-and-governance)).
 
 No answer? Run the same configuration with `--check`. It makes read-only requests, prints one line per check (instance reachable, identity, roles, table read, schema, aggregates) and never prints a secret:
 
@@ -195,7 +195,7 @@ ServiceNow's ACLs decide what the user can do; the server adds nothing on top.
 | You want | Roles | Run with |
 |---|---|---|
 | Read ITSM and CMDB data (the [start-here](#2-create-an-integration-user) user) | `itil` + `snc_read_only` | no flag: write tools are hidden for `snc_read_only` |
-| …and create or update incidents and CIs | `itil` (no `snc_read_only`) | no flag; the client asks before writes (`--read-only` on clients that don't ask) |
+| …and create or update incidents and CIs | `itil` (no `snc_read_only`) | no flag; the client decides what it asks about: Codex creates records without asking (`--read-only` where it must not write) |
 | …and delete incidents, problems, changes | add `itil_admin` | |
 | Table schemas | add `personalize_dictionary` | |
 | Choice values from `sys_choice` | add `personalize_choices` | without it, `get_table_schema` reads them from the form's UI metadata |
